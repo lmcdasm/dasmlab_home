@@ -30,6 +30,10 @@ type MediaItem struct {
 	Published bool   `json:"published,omitempty"`
 	Origin    string `json:"origin,omitempty"` // pvc | r2 | link
 	ObjectKey string `json:"object_key,omitempty"`
+	// OriginalKey keeps the camera/original CDN object after server transcode swaps ObjectKey to derived/.
+	OriginalKey string `json:"original_key,omitempty"`
+	// TranscodeStatus: pending | running | done | failed (server ffmpeg scale-after-upload).
+	TranscodeStatus string `json:"transcode_status,omitempty"`
 	// Hidden soft-removes from public gallery. Owners still see grayed items when signed in.
 	Hidden bool `json:"hidden,omitempty"`
 	// PlayCount is simple click/play metering (tollgate + in-app viewer).

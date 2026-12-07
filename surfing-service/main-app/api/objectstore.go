@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"io"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -20,6 +21,8 @@ import (
 type ObjectStore interface {
 	Enabled() bool
 	Put(ctx context.Context, key string, body []byte, contentType string) error
+	PutFile(ctx context.Context, key, path, contentType string) error
+	DownloadToFile(ctx context.Context, key, path string) error
 	Delete(ctx context.Context, key string) error
 	PublicURL(key string) string
 	PresignPut(ctx context.Context, key, contentType string, expiry time.Duration) (string, error)
@@ -31,6 +34,12 @@ type noopStore struct{}
 
 func (noopStore) Enabled() bool { return false }
 func (noopStore) Put(context.Context, string, []byte, string) error {
+	return fmt.Errorf("object store disabled")
+}
+func (noopStore) PutFile(context.Context, string, string, string) error {
+	return fmt.Errorf("object store disabled")
+}
+func (noopStore) DownloadToFile(context.Context, string, string) error {
 	return fmt.Errorf("object store disabled")
 }
 func (noopStore) Delete(context.Context, string) error { return nil }
@@ -60,6 +69,51 @@ func (r *r2Store) Put(ctx context.Context, key string, body []byte, contentType 
 		ContentType:  aws.String(contentType),
 		CacheControl: aws.String("public, max-age=31536000, immutable"),
 	})
+	return err
+}
+
+func (r *r2Store) PutFile(ctx context.Context, key, path, contentType string) error {
+	f, err := os.Open(path)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	st, err := f.Stat()
+	if err != nil {
+		return err
+	}
+	in := &s3.PutObjectInput{
+		Bucket:        aws.String(r.bucket),
+		Key:           aws.String(key),
+		Body:          f,
+		ContentLength: aws.Int64(st.Size()),
+		CacheControl:  aws.String("public, max-age=31536000, immutable"),
+	}
+	if contentType != "" {
+		in.ContentType = aws.String(contentType)
+	}
+	_, err = r.client.PutObject(ctx, in)
+	return err
+}
+
+func (r *r2Store) DownloadToFile(ctx context.Context, key, path string) error {
+	out, err := r.client.GetObject(ctx, &s3.GetObjectInput{
+		Bucket: aws.String(r.bucket),
+		Key:    aws.String(key),
+	})
+	if err != nil {
+		return err
+	}
+	defer out.Body.Close()
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return err
+	}
+	f, err := os.Create(path)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	_, err = io.Copy(f, out.Body)
 	return err
 }
 
@@ -251,6 +305,7 @@ func deleteMediaObject(dayID, mediaID, ext string) {
 	for _, key := range []string{
 		mediaObjectKey(dayID, mediaID, ext),
 		mediaDraftObjectKey(dayID, mediaID, ext),
+		mediaDerivedObjectKey(dayID, mediaID),
 		"media/" + mediaID + ext,
 	} {
 		if err := mediaObjectStore.Delete(ctx, key); err != nil {
@@ -259,7 +314,7 @@ func deleteMediaObject(dayID, mediaID, ext string) {
 	}
 }
 
-// purgeMediaBytes removes PVC staging and CDN draft/original for one media row.
+// purgeMediaBytes removes PVC staging and CDN draft/original/derived for one media row.
 // Link-only items (external_url, no file) are a no-op for bytes.
 func purgeMediaBytes(dayID string, item MediaItem) {
 	if strings.TrimSpace(item.ExternalURL) != "" && strings.TrimSpace(item.Filename) == "" && item.ObjectKey == "" {
@@ -274,14 +329,16 @@ func purgeMediaBytes(dayID string, item MediaItem) {
 	if !mediaObjectStore.Enabled() {
 		return
 	}
-	key := strings.TrimSpace(item.ObjectKey)
-	if key == "" {
-		return
-	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	if err := mediaObjectStore.Delete(ctx, key); err != nil {
-		log.Warnf("ObjectStore: delete object_key %s failed: %v", key, err)
+	for _, key := range []string{item.ObjectKey, item.OriginalKey} {
+		key = strings.TrimSpace(key)
+		if key == "" {
+			continue
+		}
+		if err := mediaObjectStore.Delete(ctx, key); err != nil {
+			log.Warnf("ObjectStore: delete %s failed: %v", key, err)
+		}
 	}
 }
 

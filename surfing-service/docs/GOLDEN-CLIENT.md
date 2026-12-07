@@ -35,6 +35,16 @@ promotes to `original/` and sets `published: true` when
 default to `public`. Set `SURFING_AUTO_PUBLISH=false` for draft-first +
 manual Publish.
 
+## Server scale-after (large video)
+
+Multi-GB camera originals upload as-is (browser scale is skipped). After
+complete, surfing-service queues an async **ffmpeg** job when size ≥
+`SURFING_TRANSCODE_MIN_MB` (default 400): download original → encode ≤1280p
+H.264 → upload `…/derived/{id}.mp4` → point gallery `url`/`object_key` at
+derived while keeping `original_key` for Download. Status:
+`transcode_status` = pending|running|done|failed. Manual:
+`POST /days/:id/media/:mediaId/transcode`.
+
 ## Hard delete
 
 `DELETE /days/:id/media/:mediaId` removes the manifest row and purges bytes:

@@ -48,8 +48,11 @@ func DownloadMedia(c *gin.Context) {
 		return
 	}
 
-	// Prefer absolute CDN / external URL when present.
+	// Prefer camera original when server transcode swapped gallery URL to derived/.
 	target := strings.TrimSpace(item.ExternalURL)
+	if target == "" && strings.TrimSpace(item.OriginalKey) != "" && mediaObjectStore.Enabled() {
+		target = mediaObjectStore.PublicURL(item.OriginalKey)
+	}
 	if target == "" {
 		target = strings.TrimSpace(item.URL)
 	}
