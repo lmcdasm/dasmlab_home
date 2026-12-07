@@ -67,6 +67,17 @@ func PresignMediaUpload(c *gin.Context) {
 		c.JSON(http.StatusNotFound, gin.H{"error": "day not found"})
 		return
 	}
+	if dup := findDuplicateFilenameLocked(day, filename); dup != nil {
+		storeMu.Unlock()
+		c.JSON(http.StatusConflict, gin.H{
+			"error":            "filename already exists in this album",
+			"code":             "duplicate_filename",
+			"filename":         filename,
+			"existing_media_id": dup.ID,
+			"hint":             "rename the file, delete the existing item, or upload a different clip",
+		})
+		return
+	}
 
 	mediaID := uuid.NewString()
 	key := mediaDraftObjectKey(dayID, mediaID, ext)
@@ -238,6 +249,22 @@ func CompleteMediaUpload(c *gin.Context) {
 		"ready":     true,
 		"published": item.Published,
 	})
+}
+
+// findDuplicateFilenameLocked returns an existing item whose filename matches
+// case-insensitively (caller must hold storeMu). Hidden items still count — delete
+// them first if a re-upload is intentional.
+func findDuplicateFilenameLocked(day DayEntry, filename string) *MediaItem {
+	name := strings.TrimSpace(filename)
+	if name == "" {
+		return nil
+	}
+	for i := range day.Media {
+		if strings.EqualFold(strings.TrimSpace(day.Media[i].Filename), name) {
+			return &day.Media[i]
+		}
+	}
+	return nil
 }
 
 func detectMediaTypeFromName(filename, contentType string) (mediaType, ext string) {

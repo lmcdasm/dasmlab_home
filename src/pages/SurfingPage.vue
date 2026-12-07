@@ -1627,6 +1627,23 @@ async function runUpload(queueItem) {
       uploadQueue.value = uploadQueue.value.filter((i) => i.id !== queueItem.id)
     }, 4500)
   } catch (err) {
+    const dup =
+      err?.code === 'duplicate_filename' ||
+      err?.response?.data?.code === 'duplicate_filename' ||
+      err?.response?.status === 409
+    if (dup) {
+      queueItem.status = 'error'
+      queueItem.error =
+        err?.response?.data?.error ||
+        err?.message ||
+        'Same filename already in this album — rename or delete the existing one first'
+      $q.notify({
+        type: 'warning',
+        message: `Skipped duplicate: ${queueItem.file?.name || 'file'}`,
+        caption: 'Already in this album'
+      })
+      return
+    }
     if (queueItem.attempts < UPLOAD_MAX_ATTEMPTS) {
       queueItem.status = 'queued'
       queueItem.error = `retry ${queueItem.attempts}/${UPLOAD_MAX_ATTEMPTS}…`

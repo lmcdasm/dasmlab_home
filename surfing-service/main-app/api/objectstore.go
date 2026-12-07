@@ -349,7 +349,8 @@ func promoteDraftObject(dayID, mediaID, ext, contentType string) (objectKey, pub
 	ext = normalizeExt(ext)
 	src := mediaDraftObjectKey(dayID, mediaID, ext)
 	dst := mediaObjectKey(dayID, mediaID, ext)
-	ctx, cancel := context.WithTimeout(context.Background(), 120*time.Second)
+	// Large camera originals (multi-GB) — R2 CopyObject is server-side but can exceed 2m.
+	ctx, cancel := context.WithTimeout(context.Background(), 45*time.Minute)
 	defer cancel()
 	if contentType == "" {
 		contentType = "application/octet-stream"

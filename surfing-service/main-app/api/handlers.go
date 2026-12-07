@@ -234,6 +234,22 @@ func UploadMedia(c *gin.Context) {
 		return
 	}
 
+	storeMu.Lock()
+	if day, ok := dayStore[dayID]; ok {
+		if dup := findDuplicateFilenameLocked(day, header.Filename); dup != nil {
+			storeMu.Unlock()
+			c.JSON(http.StatusConflict, gin.H{
+				"error":             "filename already exists in this album",
+				"code":              "duplicate_filename",
+				"filename":          header.Filename,
+				"existing_media_id": dup.ID,
+				"hint":              "rename the file, delete the existing item, or upload a different clip",
+			})
+			return
+		}
+	}
+	storeMu.Unlock()
+
 	mediaID := uuid.NewString()
 	targetPath := mediaFilePath(mediaID, ext)
 	if err := os.WriteFile(targetPath, data, 0o664); err != nil {

@@ -159,6 +159,13 @@ async function uploadMediaDirect(dayId, file, meta = {}, onProgress) {
     ;({ data: presign } = await client.post(`/days/${dayId}/media/presign`, body, { timeout: 30000 }))
   } catch (err) {
     err.directFailed = false
+    if (err?.response?.status === 409 && err?.response?.data?.code === 'duplicate_filename') {
+      const e = new Error(err.response.data.error || 'filename already exists in this album')
+      e.code = 'duplicate_filename'
+      e.response = err.response
+      e.directFailed = false
+      throw e
+    }
     throw err
   }
 
