@@ -35,7 +35,7 @@ jobs:
       version_tag: ${{ steps.meta.outputs.version_tag }}
       is_prod: ${{ steps.meta.outputs.is_prod }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - id: meta
         run: |
           set -euo pipefail
@@ -58,7 +58,7 @@ jobs:
       packages: write
     runs-on: [self-hosted]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - name: Setup Build Metadata
         id: vars
@@ -183,7 +183,7 @@ jobs:
     if: success() && needs.prepare.outputs.is_prod != 'true'
     runs-on: [self-hosted]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Deploy developer preview
         env:
           VERSION_TAG: ${{ needs.prepare.outputs.version_tag }}
@@ -201,7 +201,7 @@ jobs:
     if: success() && needs.prepare.outputs.is_prod == 'true'
     runs-on: [self-hosted]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: GitOps Sync (prod)
         env:
           CLUSTER_TYPE: ${{ inputs.cluster_type || 'ocp' }}
