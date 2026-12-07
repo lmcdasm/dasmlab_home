@@ -254,7 +254,7 @@
           >
             <q-icon name="waves" size="40px" class="q-mb-sm drop-zone__icon" />
             <div class="text-subtitle2">Drop photos or videos into this session</div>
-            <div class="text-caption">or click to browse · large .MOV scaled down in-browser · direct-to-CDN · activity shares via + link</div>
+            <div class="text-caption">or click to browse · mid-size clips scale in-browser · multi-GB originals upload as-is · direct-to-CDN</div>
             <input
               :ref="(el) => setFileInput(day.id, el)"
               type="file"
@@ -884,7 +884,11 @@ import {
   updateMedia,
   uploadMedia
 } from 'src/services/surfingApi'
-import { maybeScaleVideo, VIDEO_SOFT_LIMIT_BYTES } from 'src/lib/videoScale'
+import {
+  maybeScaleVideo,
+  VIDEO_BROWSER_SCALE_MAX_BYTES,
+  VIDEO_SOFT_LIMIT_BYTES
+} from 'src/lib/videoScale'
 
 const $q = useQuasar()
 const { isAdmin, oidcEnabled, login, canManageSpace, authenticated } = useAuth()
@@ -1552,11 +1556,11 @@ function enqueueFiles(dayId, files) {
   pumpUploadQueue()
 }
 
-const UPLOAD_CONCURRENCY = 2
+const UPLOAD_CONCURRENCY = 3
 const UPLOAD_MAX_ATTEMPTS = 3
 let uploadWorkers = 0
 let uploadReloadTimer = null
-// Serialize in-browser video scale — parallel MediaRecorder melts the tab on multi-GB .MOV.
+// Serialize mid-size in-browser encodes only (multi-GB originals skip scale).
 let scaleChain = Promise.resolve()
 
 function withScaleLock(fn) {
@@ -1589,8 +1593,9 @@ async function runUpload(queueItem) {
     const likelyVideo =
       (queueItem.file?.type || '').startsWith('video/') ||
       /\.(mov|mp4|m4v|webm|avi|mkv)$/i.test(queueItem.file?.name || '')
-    if (likelyVideo && queueItem.file.size > VIDEO_SOFT_LIMIT_BYTES) {
-      // Only serialize the heavy re-encode; CDN PUTs can overlap.
+    const bytes = queueItem.file?.size || 0
+    // Multi-GB / long camera originals: do not MediaRecorder — PUT original to CDN.
+    if (likelyVideo && bytes > VIDEO_SOFT_LIMIT_BYTES && bytes <= VIDEO_BROWSER_SCALE_MAX_BYTES) {
       const scaled = await withScaleLock(async () => {
         queueItem.status = 'scaling'
         return maybeScaleVideo(queueItem.file, {
@@ -1603,7 +1608,11 @@ async function runUpload(queueItem) {
         working = scaled.file
         queueItem.file = scaled.file
         queueItem.note = scaled.note || 'scaled'
+      } else if (scaled?.note) {
+        queueItem.note = scaled.note
       }
+    } else if (likelyVideo && bytes > VIDEO_BROWSER_SCALE_MAX_BYTES) {
+      queueItem.note = `uploading original ${(bytes / (1024 * 1024)).toFixed(0)}MB (skip browser scale)`
     }
     queueItem.status = 'uploading'
     queueItem.progress = 0
