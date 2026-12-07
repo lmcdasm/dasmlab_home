@@ -381,6 +381,11 @@
                             @loadedmetadata="onVideoMeta(day, item, $event)"
                           />
                           <span v-if="clipDuration(item)" class="video-card__dur">{{ formatDuration(clipDuration(item)) }}</span>
+                          <span
+                            v-if="transcodeBadge(item)"
+                            class="video-card__tc"
+                            :class="`video-card__tc--${transcodeBadge(item).tone}`"
+                          >{{ transcodeBadge(item).label }}</span>
                           <span class="video-card__play">
                             <q-icon name="play_arrow" size="36px" />
                           </span>
@@ -392,6 +397,7 @@
                             <template v-if="clipDuration(item)">{{ formatDuration(clipDuration(item)) }} · </template>
                             {{ item.play_count || 0 }} plays
                             · {{ (item.tags || []).filter((t) => t.status === 'approved').length }} tags
+                            <template v-if="transcodeBadge(item)"> · {{ transcodeBadge(item).label }}</template>
                           </div>
                           <p v-if="item.notes" class="video-card__notes">{{ item.notes }}</p>
                           <div class="video-card__actions">
@@ -1099,6 +1105,17 @@ function formatDuration(sec) {
     return `${h}:${String(mm).padStart(2, '0')}:${String(r).padStart(2, '0')}`
   }
   return `${m}:${String(r).padStart(2, '0')}`
+}
+
+/** Server ffmpeg scale-after status for camera originals (HEVC .MOV → H.264). */
+function transcodeBadge(item) {
+  if (!item || item.media_type !== 'video') return null
+  const st = String(item.transcode_status || '').toLowerCase()
+  if (st === 'pending') return { label: 'Queued for scale', tone: 'pending' }
+  if (st === 'running') return { label: 'Scaling…', tone: 'running' }
+  if (st === 'failed') return { label: 'Scale failed', tone: 'failed' }
+  if (st === 'done' || (item.url || '').includes('/derived/')) return null
+  return null
 }
 
 function sortMediaItems(list, mode) {
@@ -2443,6 +2460,23 @@ onMounted(async () => {
   padding: 0.12rem 0.4rem;
   font-variant-numeric: tabular-nums;
 }
+
+.video-card__tc {
+  position: absolute;
+  right: 0.55rem;
+  top: 0.45rem;
+  z-index: 2;
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #fff;
+  border-radius: 6px;
+  padding: 0.14rem 0.45rem;
+}
+.video-card__tc--pending { background: rgba(30, 90, 140, 0.88); }
+.video-card__tc--running { background: rgba(15, 143, 124, 0.9); }
+.video-card__tc--failed { background: rgba(160, 40, 40, 0.9); }
 
 .video-sort-bar {
   gap: 0.35rem;
