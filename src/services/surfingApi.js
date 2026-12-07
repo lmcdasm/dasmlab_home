@@ -88,10 +88,15 @@ export async function deleteDay(dayId) {
 }
 
 export async function uploadMedia(dayId, file, meta = {}, onProgress) {
-  // Prefer direct-to-R2 draft (presign → PUT → complete). Falls back to cluster multipart.
+  // Prefer direct-to-R2 draft (presign → PUT → complete). Falls back to cluster multipart
+  // only for small files — multi-GB videos get 413 from nginx/edge if pushed through the API.
+  const tooBigForMultipart = (file?.size || 0) > 450 * 1024 * 1024
   try {
     return await uploadMediaDirect(dayId, file, meta, onProgress)
   } catch (err) {
+    if (tooBigForMultipart) {
+      throw err
+    }
     const status = err?.response?.status
     const fallback = err?.response?.data?.fallback === 'multipart' || status === 503 || status === 404
     if (!fallback && err?.directFailed) {
