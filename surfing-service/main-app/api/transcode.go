@@ -58,14 +58,34 @@ func mediaJobKey(dayID, mediaID string) string {
 
 // enqueueServerTranscode scales oversized CDN videos after upload (async).
 // Gallery keeps playing the original until derived lands, then switches URL.
+// force=true bypasses SURFING_AUTO_TRANSCODE and the min-size gate (manual /transcode).
 func enqueueServerTranscode(dayID, mediaID string, size int64, mediaType string) {
-	if !autoTranscodeEnabled() || !mediaObjectStore.Enabled() {
+	enqueueServerTranscodeOpts(dayID, mediaID, size, mediaType, false)
+}
+
+func enqueueServerTranscodeOpts(dayID, mediaID string, size int64, mediaType string, force bool) {
+	if !mediaObjectStore.Enabled() {
+		return
+	}
+	if !force && !autoTranscodeEnabled() {
 		return
 	}
 	if !strings.EqualFold(strings.TrimSpace(mediaType), "video") {
 		return
 	}
-	if size > 0 && size < transcodeMinBytes {
+	// Camera .MOV (often HEVC) plays black in Chrome — always derive H.264 even when small.
+	storeMu.RLock()
+	day, idx, ok := findMediaLocked(dayID, mediaID)
+	ext := ""
+	if ok && idx >= 0 {
+		ext = strings.ToLower(filepath.Ext(day.Media[idx].Filename))
+		if ext == "" {
+			ext = strings.ToLower(filepath.Ext(day.Media[idx].ObjectKey))
+		}
+	}
+	storeMu.RUnlock()
+	cameraMov := ext == ".mov" || ext == ".m4v"
+	if !force && !cameraMov && size > 0 && size < transcodeMinBytes {
 		return
 	}
 	if !ffmpegAvailable() {
@@ -252,7 +272,8 @@ func TranscodeMedia(c *gin.Context) {
 		return
 	}
 	size, _, _ := mediaObjectStore.Head(c.Request.Context(), item.ObjectKey)
-	enqueueServerTranscode(dayID, mediaID, size, item.MediaType)
+	// Manual re-queue: always run (HEVC/ProRes .MOV often plays black in Chrome even when small).
+	enqueueServerTranscodeOpts(dayID, mediaID, size, item.MediaType, true)
 	c.JSON(http.StatusAccepted, gin.H{
 		"status":  "queued",
 		"day_id":  dayID,

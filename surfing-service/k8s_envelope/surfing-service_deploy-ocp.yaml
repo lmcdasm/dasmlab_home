@@ -51,8 +51,9 @@ spec:
             # After large video lands on CDN, ffmpeg writes derived/ (≤1280p) and swaps gallery URL.
             - name: SURFING_AUTO_TRANSCODE
               value: "true"
+            # .MOV camera originals often need H.264 even when small (Chrome blacks out HEVC).
             - name: SURFING_TRANSCODE_MIN_MB
-              value: "400"
+              value: "1"
             - name: SURFING_TRANSCODE_MAX_HEIGHT
               value: "1280"
             - name: R2_ACCOUNT_ID
