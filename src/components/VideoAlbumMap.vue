@@ -4,7 +4,19 @@
       <div class="col text-caption text-grey-7">
         {{ modeHint }}
       </div>
-      <div class="row no-wrap q-gutter-xs">
+      <div class="row no-wrap q-gutter-xs items-center">
+        <q-btn
+          v-if="canManage && mode === 'cabinet'"
+          dense
+          unelevated
+          :outline="!selectMode"
+          :color="selectMode ? 'primary' : 'grey-7'"
+          :icon="selectMode ? 'check_box' : 'check_box_outline_blank'"
+          :label="selectMode ? 'Selecting' : 'Select'"
+          @click="toggleSelectMode"
+        >
+          <q-tooltip>Multi-select clips to remove</q-tooltip>
+        </q-btn>
         <q-btn
           dense
           unelevated
@@ -49,6 +61,22 @@
           <span class="text-caption text-grey-6">{{ items.length }} clips</span>
         </div>
 
+        <div v-if="selectMode && canManage" class="cabinet-bulk row items-center q-gutter-xs q-mb-sm">
+          <q-btn flat dense size="sm" color="primary" label="All" @click="selectAllVisible" />
+          <q-btn flat dense size="sm" color="grey-8" label="None" :disable="!selectedIds.size" @click="clearSelection" />
+          <q-space />
+          <span class="text-caption text-weight-medium">{{ selectedIds.size }} selected</span>
+          <q-btn
+            unelevated
+            dense
+            color="negative"
+            icon="delete_outline"
+            label="Remove"
+            :disable="!selectedIds.size"
+            @click="emitHideSelected"
+          />
+        </div>
+
         <div v-if="!drawers.length" class="cabinet-empty text-caption text-grey-6">
           No videos in this album yet.
         </div>
@@ -69,10 +97,21 @@
               v-for="row in drawer.items"
               :key="row.item.id"
               class="drawer-row"
-              :class="{ active: selectedId === row.item.id }"
-              @click="select(row.item.id)"
+              :class="{
+                active: selectedId === row.item.id && !selectMode,
+                checked: selectedIds.has(row.item.id)
+              }"
+              @click="onRowClick(row.item.id, $event)"
               @dblclick="openBrowser(row.item.id)"
             >
+              <q-checkbox
+                v-if="selectMode && canManage"
+                dense
+                :model-value="selectedIds.has(row.item.id)"
+                class="drawer-row__check"
+                @update:model-value="toggleSelected(row.item.id)"
+                @click.stop
+              />
               <div class="drawer-row__thumb">
                 <video
                   :src="mediaUrl(row.item.url)"
@@ -92,7 +131,7 @@
                 </div>
               </div>
               <q-icon
-                v-if="selectedId === row.item.id"
+                v-if="selectedId === row.item.id && !selectMode"
                 name="chevron_right"
                 color="primary"
                 size="20px"
@@ -176,6 +215,27 @@
             <q-btn flat dense icon="open_in_new" @click="$emit('cdn', selected)">
               <q-tooltip>Open on CDN</q-tooltip>
             </q-btn>
+            <q-btn
+              v-if="canManage"
+              flat
+              dense
+              color="negative"
+              icon="delete_outline"
+              label="Remove"
+              @click="$emit('hide', selected)"
+            >
+              <q-tooltip>Remove from album (soft-hide — bytes stay on storage)</q-tooltip>
+            </q-btn>
+            <q-btn
+              v-if="canManage && selected.hidden"
+              flat
+              dense
+              color="primary"
+              icon="visibility"
+              @click="$emit('restore', selected)"
+            >
+              <q-tooltip>Show again</q-tooltip>
+            </q-btn>
             <q-btn flat dense icon="grid_view" @click="openBrowser(selected.id)">
               <q-tooltip>Card browser</q-tooltip>
             </q-btn>
@@ -250,16 +310,31 @@ const props = defineProps({
   dayId: { type: String, default: '' },
   sortMode: { type: String, default: 'longest' },
   publishing: { type: Boolean, default: false },
-  tagging: { type: Boolean, default: false }
+  tagging: { type: Boolean, default: false },
+  canManage: { type: Boolean, default: false }
 })
 
-const emit = defineEmits(['play', 'share', 'cdn', 'publish', 'propose-tag', 'approve-tag', 'reject-tag', 'browse'])
+const emit = defineEmits([
+  'play',
+  'share',
+  'cdn',
+  'publish',
+  'propose-tag',
+  'approve-tag',
+  'reject-tag',
+  'browse',
+  'hide',
+  'hide-many',
+  'restore'
+])
 
 /** Cabinet first — compact timeline + side player; Cards for large thumbnails. */
 const mode = ref('cabinet')
 const selectedId = ref(null)
 const tagDraft = ref('')
 const collapsed = reactive({})
+const selectMode = ref(false)
+const selectedIds = ref(new Set())
 
 const selected = computed(() => props.items.find((i) => i.id === selectedId.value) || null)
 
@@ -282,11 +357,15 @@ const totalApprovedTags = computed(() =>
   props.items.reduce((n, i) => n + (i.tags || []).filter((t) => t.status === 'approved').length, 0)
 )
 
-const modeHint = computed(() =>
-  mode.value === 'grid'
-    ? 'Cards — large thumbnails. Open a clip for the full viewer.'
-    : 'Cabinet — smaller player view · day drawers by time · double-click a row → Cards'
-)
+const modeHint = computed(() => {
+  if (mode.value === 'grid') {
+    return 'Cards — large thumbnails. Open a clip for the full viewer.'
+  }
+  if (selectMode.value) {
+    return 'Cabinet — select clips, then Remove. Soft-hide only (bytes stay on storage).'
+  }
+  return 'Cabinet — smaller player view · day drawers by time · Select for multi-remove'
+})
 
 const selectedTimeLabel = computed(() => {
   if (!selected.value) return ''
@@ -357,8 +436,18 @@ watch(
     if (selectedId.value && !list.some((i) => i.id === selectedId.value)) {
       selectedId.value = null
     }
+    const live = new Set((list || []).map((i) => i.id))
+    const next = new Set([...selectedIds.value].filter((id) => live.has(id)))
+    if (next.size !== selectedIds.value.size) selectedIds.value = next
   }
 )
+
+watch(mode, (m) => {
+  if (m !== 'cabinet') {
+    selectMode.value = false
+    selectedIds.value = new Set()
+  }
+})
 
 watch(
   drawers,
@@ -428,9 +517,59 @@ function select(id) {
   selectedId.value = id
 }
 
+function toggleSelectMode() {
+  selectMode.value = !selectMode.value
+  if (!selectMode.value) selectedIds.value = new Set()
+}
+
+function toggleSelected(id) {
+  const next = new Set(selectedIds.value)
+  if (next.has(id)) next.delete(id)
+  else next.add(id)
+  selectedIds.value = next
+}
+
+function onRowClick(id, event) {
+  if (selectMode.value && props.canManage) {
+    if (event?.shiftKey && selectedId.value) {
+      const flat = drawers.value.flatMap((d) => d.items.map((r) => r.item.id))
+      const a = flat.indexOf(selectedId.value)
+      const b = flat.indexOf(id)
+      if (a >= 0 && b >= 0) {
+        const [lo, hi] = a < b ? [a, b] : [b, a]
+        const next = new Set(selectedIds.value)
+        for (let i = lo; i <= hi; i++) next.add(flat[i])
+        selectedIds.value = next
+        selectedId.value = id
+        return
+      }
+    }
+    toggleSelected(id)
+    selectedId.value = id
+    return
+  }
+  select(id)
+}
+
+function selectAllVisible() {
+  selectedIds.value = new Set((props.items || []).map((i) => i.id))
+}
+
+function clearSelection() {
+  selectedIds.value = new Set()
+}
+
+function emitHideSelected() {
+  const picked = (props.items || []).filter((i) => selectedIds.value.has(i.id))
+  if (!picked.length) return
+  emit('hide-many', picked)
+}
+
 function openBrowser(id) {
   if (id) selectedId.value = id
   mode.value = 'grid'
+  selectMode.value = false
+  selectedIds.value = new Set()
   emit('browse', id || selectedId.value)
 }
 
@@ -475,6 +614,17 @@ defineExpose({ mode, selectedId, select, openBrowser })
   z-index: 1;
   background: linear-gradient(180deg, #f7fbfa 70%, transparent);
   padding-bottom: 0.25rem;
+}
+
+.cabinet-bulk {
+  position: sticky;
+  top: 1.6rem;
+  z-index: 1;
+  background: rgba(255, 255, 255, 0.92);
+  border: 1px solid rgba(15, 143, 124, 0.22);
+  border-radius: 10px;
+  padding: 0.35rem 0.5rem;
+  backdrop-filter: blur(6px);
 }
 
 .cabinet-drawer + .cabinet-drawer {
@@ -540,6 +690,15 @@ defineExpose({ mode, selectedId, select, openBrowser })
   background: #fff;
   border-color: rgba(15, 143, 124, 0.45);
   box-shadow: 0 4px 12px rgba(6, 54, 66, 0.06);
+}
+
+.drawer-row.checked {
+  background: rgba(15, 143, 124, 0.1);
+  border-color: rgba(15, 143, 124, 0.35);
+}
+
+.drawer-row__check {
+  flex-shrink: 0;
 }
 
 .drawer-row__thumb {

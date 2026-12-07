@@ -351,10 +351,14 @@
                   :sort-mode="videoSort"
                   :publishing="publishingDayId === day.id"
                   :tagging="taggingMedia"
+                  :can-manage="canManageActiveSpace"
                   @play="(item) => openViewer(item, day)"
                   @share="(item) => openShareSheet(day, item)"
                   @cdn="openOutbound"
                   @publish="() => publishAlbum(day)"
+                  @hide="(item) => removeMedia(day, item)"
+                  @hide-many="(items) => removeMediaMany(day, items)"
+                  @restore="(item) => restoreMedia(day, item)"
                   @propose-tag="(item, name) => proposeTag(day, item, name)"
                   @approve-tag="(item, tag) => moderateTag(day, item, tag, 'approve')"
                   @reject-tag="(item, tag) => moderateTag(day, item, tag, 'reject')"
@@ -406,7 +410,16 @@
                             />
                             <q-btn flat dense size="sm" icon="open_in_new" label="CDN" @click="openOutbound(item)" />
                             <q-btn flat dense size="sm" icon="edit_note" label="Notes" @click="openNotesEditor(day, item)" />
-                            <q-btn flat dense size="sm" icon="visibility_off" @click="removeMedia(day, item)" />
+                            <q-btn
+                              v-if="canManageActiveSpace"
+                              flat
+                              dense
+                              size="sm"
+                              color="negative"
+                              icon="delete_outline"
+                              label="Remove"
+                              @click="removeMedia(day, item)"
+                            />
                           </div>
                         </div>
                       </article>
@@ -1786,16 +1799,46 @@ function audioCleanupTeaser() {
 
 async function removeMedia(day, item) {
   $q.dialog({
-    title: 'Hide from album?',
-    message: `${item.caption || item.filename} stays on your storage — it just leaves this gallery view.`,
+    title: 'Remove from album?',
+    message: `${item.caption || item.filename} leaves this gallery. Bytes stay on your storage (soft-hide) until a hard purge lands.`,
     cancel: true,
-    ok: { label: 'Hide', color: 'primary' }
+    ok: { label: 'Remove', color: 'negative' }
   }).onOk(async () => {
     try {
       await deleteMedia(day.id, item.id)
       await loadDays(day.id)
     } catch (err) {
-      $q.notify({ type: 'negative', message: err?.response?.data?.error || 'Could not hide media' })
+      $q.notify({ type: 'negative', message: err?.response?.data?.error || 'Could not remove media' })
+    }
+  })
+}
+
+async function removeMediaMany(day, items) {
+  const list = Array.isArray(items) ? items.filter(Boolean) : []
+  if (!list.length) return
+  const sample = list
+    .slice(0, 3)
+    .map((i) => i.caption || i.filename)
+    .join(', ')
+  const more = list.length > 3 ? ` (+${list.length - 3} more)` : ''
+  $q.dialog({
+    title: `Remove ${list.length} clip${list.length === 1 ? '' : 's'}?`,
+    message: `${sample}${more} — soft-hide only; storage bytes stay.`,
+    cancel: true,
+    ok: { label: 'Remove', color: 'negative' }
+  }).onOk(async () => {
+    try {
+      for (const item of list) {
+        await deleteMedia(day.id, item.id)
+      }
+      await loadDays(day.id)
+      $q.notify({
+        type: 'positive',
+        message: `Removed ${list.length} clip${list.length === 1 ? '' : 's'} from album`
+      })
+    } catch (err) {
+      $q.notify({ type: 'negative', message: err?.response?.data?.error || 'Could not remove selection' })
+      await loadDays(day.id)
     }
   })
 }
