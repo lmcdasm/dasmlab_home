@@ -47,6 +47,21 @@ func uploadLimitForMediaType(mediaType string) int64 {
 	return maxUploadBytes
 }
 
+// autoPublishEnabled: uploads become public CDN originals by default.
+// Set SURFING_AUTO_PUBLISH=false to keep draft-first (manual Publish).
+func autoPublishEnabled() bool {
+	raw := strings.TrimSpace(os.Getenv("SURFING_AUTO_PUBLISH"))
+	if raw == "" {
+		return true
+	}
+	switch strings.ToLower(raw) {
+	case "0", "false", "no", "off":
+		return false
+	default:
+		return true
+	}
+}
+
 func IsAlive(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"status": "alive"})
 }
@@ -227,20 +242,22 @@ func UploadMedia(c *gin.Context) {
 		return
 	}
 
-	// Draft-first: PVC staging. Publish pushes to R2/CDN.
-	// SURFING_AUTO_PUBLISH=1 dual-writes on upload (optional).
+	// Default: dual-write public CDN original on multipart upload.
+	// SURFING_AUTO_PUBLISH=false keeps PVC draft-only until Publish.
 	serveURL := "/serve?id=" + mediaID
 	item := MediaItem{
-		ID:        mediaID,
-		Filename:  header.Filename,
-		MediaType: mediaType,
-		Kind:      strings.TrimSpace(c.PostForm("kind")),
-		Caption:   strings.TrimSpace(c.PostForm("caption")),
-		Notes:     strings.TrimSpace(c.PostForm("notes")),
-		URL:       serveURL,
-		CreatedAt: time.Now().UTC(),
-		Published: false,
-		Origin:    "pvc",
+		ID:                 mediaID,
+		Filename:           header.Filename,
+		MediaType:          mediaType,
+		Kind:               strings.TrimSpace(c.PostForm("kind")),
+		Caption:            strings.TrimSpace(c.PostForm("caption")),
+		Notes:              strings.TrimSpace(c.PostForm("notes")),
+		URL:                serveURL,
+		CreatedAt:          time.Now().UTC(),
+		Published:          false,
+		Origin:             "pvc",
+		NotesVisibility:    "public",
+		DownloadVisibility: "public",
 	}
 	if item.Kind == "" {
 		if mediaType == "video" {
@@ -251,9 +268,7 @@ func UploadMedia(c *gin.Context) {
 	}
 	normalizeMediaKind(&item)
 
-	autoPublish := strings.EqualFold(strings.TrimSpace(os.Getenv("SURFING_AUTO_PUBLISH")), "1") ||
-		strings.EqualFold(strings.TrimSpace(os.Getenv("SURFING_AUTO_PUBLISH")), "true")
-	if autoPublish && mediaObjectStore.Enabled() {
+	if autoPublishEnabled() && mediaObjectStore.Enabled() {
 		key, publicURL, err := putMediaObject(dayID, mediaID, ext, mimeFromExt(ext, mediaType), data)
 		if err != nil {
 			log.Errorf("UploadMedia: auto-publish put failed: %v", err)
@@ -475,17 +490,19 @@ func AddMediaLink(c *gin.Context) {
 	}
 
 	item := MediaItem{
-		ID:          uuid.NewString(),
-		Filename:    title,
-		MediaType:   "other",
-		Kind:        KindOther,
-		Caption:     caption,
-		Notes:       strings.TrimSpace(req.Notes),
-		URL:         link,
-		ExternalURL: link,
-		CreatedAt:   time.Now().UTC(),
-		Published:   true,
-		Origin:      "link",
+		ID:                 uuid.NewString(),
+		Filename:           title,
+		MediaType:          "other",
+		Kind:               KindOther,
+		Caption:            caption,
+		Notes:              strings.TrimSpace(req.Notes),
+		URL:                link,
+		ExternalURL:        link,
+		CreatedAt:          time.Now().UTC(),
+		Published:          true,
+		Origin:             "link",
+		NotesVisibility:    "public",
+		DownloadVisibility: "public",
 	}
 	if k := strings.TrimSpace(req.Kind); k != "" {
 		item.Kind = k

@@ -44,10 +44,10 @@ spec:
               value: /data/preload
             - name: SURFING_OBJECT_STORE
               value: "r2"
-            # Draft-first: uploads stay on PVC until POST /days/:id/publish.
-            # Set "true" to dual-write R2 on every upload.
+            # Uploads are public by default: promote draft → CDN original on complete.
+            # Set "false" to keep draft-first (manual Publish).
             - name: SURFING_AUTO_PUBLISH
-              value: "false"
+              value: "true"
             - name: R2_ACCOUNT_ID
               valueFrom:
                 secretKeyRef:

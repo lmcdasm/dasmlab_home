@@ -27,6 +27,14 @@ through `/api/surfing/serve` or the basement PVC.
   once `dasmlab.org` is on CF.
 - PVC remains staging for drafts; published gallery should never stream via OCP.
 
+## Public-by-default uploads
+
+Direct-to-R2 uploads still PUT a draft key first, then `POST …/complete`
+promotes to `original/` and sets `published: true` when
+`SURFING_AUTO_PUBLISH` is unset/true (default). Notes/download visibility
+default to `public`. Set `SURFING_AUTO_PUBLISH=false` for draft-first +
+manual Publish.
+
 ## Hard delete
 
 `DELETE /days/:id/media/:mediaId` removes the manifest row and purges bytes:
