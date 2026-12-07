@@ -1,0 +1,258 @@
+package api
+
+import (
+	"context"
+	"fmt"
+	"net/http"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/gin-gonic/gin"
+)
+
+var (
+	transcodeMu       sync.Mutex
+	transcodeRunning  = map[string]bool{}
+	transcodeSem      = make(chan struct{}, 1) // one heavy ffmpeg job at a time
+	transcodeMinBytes = int64(400) << 20       // skip already-gallery-sized clips
+)
+
+func init() {
+	if raw := strings.TrimSpace(os.Getenv("SURFING_TRANSCODE_MIN_MB")); raw != "" {
+		if mb, err := strconv.ParseInt(raw, 10, 64); err == nil && mb > 0 {
+			transcodeMinBytes = mb << 20
+		}
+	}
+}
+
+func autoTranscodeEnabled() bool {
+	raw := strings.TrimSpace(os.Getenv("SURFING_AUTO_TRANSCODE"))
+	if raw == "" {
+		return true
+	}
+	switch strings.ToLower(raw) {
+	case "0", "false", "no", "off":
+		return false
+	default:
+		return true
+	}
+}
+
+func ffmpegAvailable() bool {
+	_, err := exec.LookPath("ffmpeg")
+	return err == nil
+}
+
+func mediaDerivedObjectKey(dayID, mediaID string) string {
+	return mediaObjectKeyPrefixed(dayID, mediaID, ".mp4", "derived")
+}
+
+func mediaJobKey(dayID, mediaID string) string {
+	return dayID + "/" + mediaID
+}
+
+// enqueueServerTranscode scales oversized CDN videos after upload (async).
+// Gallery keeps playing the original until derived lands, then switches URL.
+func enqueueServerTranscode(dayID, mediaID string, size int64, mediaType string) {
+	if !autoTranscodeEnabled() || !mediaObjectStore.Enabled() {
+		return
+	}
+	if !strings.EqualFold(strings.TrimSpace(mediaType), "video") {
+		return
+	}
+	if size > 0 && size < transcodeMinBytes {
+		return
+	}
+	if !ffmpegAvailable() {
+		log.Warnf("Transcode: ffmpeg not installed — cannot scale day=%s media=%s", dayID, mediaID)
+		return
+	}
+
+	key := mediaJobKey(dayID, mediaID)
+	transcodeMu.Lock()
+	if transcodeRunning[key] {
+		transcodeMu.Unlock()
+		return
+	}
+	transcodeRunning[key] = true
+	transcodeMu.Unlock()
+
+	setTranscodeStatus(dayID, mediaID, "pending")
+	go func() {
+		defer func() {
+			transcodeMu.Lock()
+			delete(transcodeRunning, key)
+			transcodeMu.Unlock()
+		}()
+		transcodeSem <- struct{}{}
+		defer func() { <-transcodeSem }()
+		if err := runServerTranscode(dayID, mediaID); err != nil {
+			log.Warnf("Transcode: failed day=%s media=%s: %v", dayID, mediaID, err)
+			setTranscodeStatus(dayID, mediaID, "failed")
+			return
+		}
+	}()
+}
+
+func setTranscodeStatus(dayID, mediaID, status string) {
+	storeMu.Lock()
+	defer storeMu.Unlock()
+	day, idx, ok := findMediaLocked(dayID, mediaID)
+	if !ok || idx < 0 {
+		return
+	}
+	day.Media[idx].TranscodeStatus = status
+	dayStore[dayID] = day
+	_ = persistManifest()
+}
+
+func runServerTranscode(dayID, mediaID string) error {
+	storeMu.RLock()
+	day, idx, ok := findMediaLocked(dayID, mediaID)
+	if !ok || idx < 0 {
+		storeMu.RUnlock()
+		return fmt.Errorf("media not found")
+	}
+	item := day.Media[idx]
+	storeMu.RUnlock()
+
+	srcKey := strings.TrimSpace(item.ObjectKey)
+	if srcKey == "" {
+		ext := normalizeExt(filepath.Ext(item.Filename))
+		srcKey = mediaObjectKey(dayID, mediaID, ext)
+	}
+	if strings.Contains(srcKey, "/derived/") {
+		setTranscodeStatus(dayID, mediaID, "done")
+		return nil
+	}
+
+	setTranscodeStatus(dayID, mediaID, "running")
+
+	tmpDir := filepath.Join(dataDir, "tmp", "transcode", mediaID)
+	if err := os.MkdirAll(tmpDir, 0o755); err != nil {
+		return err
+	}
+	defer os.RemoveAll(tmpDir)
+
+	inPath := filepath.Join(tmpDir, "source"+normalizeExt(filepath.Ext(item.Filename)))
+	if inPath == filepath.Join(tmpDir, "source") {
+		inPath = filepath.Join(tmpDir, "source.bin")
+	}
+	outPath := filepath.Join(tmpDir, "derived.mp4")
+
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Hour)
+	defer cancel()
+
+	log.Infof("Transcode: downloading %s", srcKey)
+	if err := mediaObjectStore.DownloadToFile(ctx, srcKey, inPath); err != nil {
+		return fmt.Errorf("download: %w", err)
+	}
+
+	maxH := 1280
+	if raw := strings.TrimSpace(os.Getenv("SURFING_TRANSCODE_MAX_HEIGHT")); raw != "" {
+		if n, err := strconv.Atoi(raw); err == nil && n >= 360 {
+			maxH = n
+		}
+	}
+	scaleFilter := fmt.Sprintf("scale='min(%d,iw)':-2", maxH)
+	cmd := exec.CommandContext(ctx, "ffmpeg",
+		"-y",
+		"-i", inPath,
+		"-vf", scaleFilter,
+		"-c:v", "libx264",
+		"-preset", "veryfast",
+		"-crf", "23",
+		"-c:a", "aac",
+		"-b:a", "128k",
+		"-movflags", "+faststart",
+		outPath,
+	)
+	cmd.Stdout = nil
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		tail := string(out)
+		if len(tail) > 800 {
+			tail = tail[len(tail)-800:]
+		}
+		return fmt.Errorf("ffmpeg: %w (%s)", err, tail)
+	}
+
+	derivedKey := mediaDerivedObjectKey(dayID, mediaID)
+	log.Infof("Transcode: uploading derived %s", derivedKey)
+	if err := mediaObjectStore.PutFile(ctx, derivedKey, outPath, "video/mp4"); err != nil {
+		return fmt.Errorf("upload derived: %w", err)
+	}
+	publicURL := mediaObjectStore.PublicURL(derivedKey)
+	if publicURL == "" {
+		return fmt.Errorf("empty public URL for derived key")
+	}
+
+	storeMu.Lock()
+	day, idx, ok = findMediaLocked(dayID, mediaID)
+	if !ok || idx < 0 {
+		storeMu.Unlock()
+		return fmt.Errorf("media disappeared during transcode")
+	}
+	m := day.Media[idx]
+	if m.OriginalKey == "" {
+		m.OriginalKey = srcKey
+	}
+	m.ObjectKey = derivedKey
+	m.URL = publicURL
+	m.Origin = "r2"
+	m.Published = true
+	m.TranscodeStatus = "done"
+	m.Filename = strings.TrimSuffix(m.Filename, filepath.Ext(m.Filename)) + ".mp4"
+	day.Media[idx] = m
+	day.Published = dayPublished(day)
+	dayStore[dayID] = day
+	storeMu.Unlock()
+
+	if err := persistManifest(); err != nil {
+		return err
+	}
+	log.Infof("Transcode: done day=%s media=%s derived=%s", dayID, mediaID, derivedKey)
+	return nil
+}
+
+// TranscodeMedia runs (or re-queues) server-side scale for one clip.
+func TranscodeMedia(c *gin.Context) {
+	dayID := c.Param("id")
+	mediaID := c.Param("mediaId")
+	if !mediaObjectStore.Enabled() {
+		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "object store not configured"})
+		return
+	}
+	if !ffmpegAvailable() {
+		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "ffmpeg not available in surfing-service image"})
+		return
+	}
+	storeMu.RLock()
+	day, idx, ok := findMediaLocked(dayID, mediaID)
+	var item MediaItem
+	if ok && idx >= 0 {
+		item = day.Media[idx]
+	}
+	storeMu.RUnlock()
+	if !ok || idx < 0 {
+		c.JSON(http.StatusNotFound, gin.H{"error": "media not found"})
+		return
+	}
+	if !strings.EqualFold(item.MediaType, "video") {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "only video media can be transcoded"})
+		return
+	}
+	size, _, _ := mediaObjectStore.Head(c.Request.Context(), item.ObjectKey)
+	enqueueServerTranscode(dayID, mediaID, size, item.MediaType)
+	c.JSON(http.StatusAccepted, gin.H{
+		"status":  "queued",
+		"day_id":  dayID,
+		"media":   mediaID,
+		"message": "Server ffmpeg job queued — gallery URL switches to derived/ when done.",
+	})
+}

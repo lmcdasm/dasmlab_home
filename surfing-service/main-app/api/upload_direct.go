@@ -229,6 +229,9 @@ func CompleteMediaUpload(c *gin.Context) {
 		return
 	}
 
+	// Oversized camera video: scale on the server after CDN land (async ffmpeg → derived/).
+	enqueueServerTranscode(dayID, mediaID, size, item.MediaType)
+
 	c.JSON(http.StatusOK, gin.H{
 		"media":     item,
 		"size":      size,

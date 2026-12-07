@@ -21,16 +21,21 @@ RUN --mount=type=cache,target=/root/.cache/go-build \
 # Stage 2: Run
 FROM docker.io/library/ubuntu:latest
 
-RUN apt-get update && apt-get install -y ca-certificates curl && rm -rf /var/lib/apt/lists/*
+RUN apt-get update && apt-get install -y --no-install-recommends \
+      ca-certificates curl ffmpeg \
+    && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app
 COPY --from=builder /workspace/surfing-service .
-RUN mkdir -p /data/media && chown -R 65532:65532 /app /data
+RUN mkdir -p /data/media /data/tmp && chown -R 65532:65532 /app /data
 
 USER 65532
 
 ENV SURFING_DATA_DIR=/data \
-    SURFING_API_PORT=10023
+    SURFING_API_PORT=10023 \
+    SURFING_AUTO_TRANSCODE=true \
+    SURFING_TRANSCODE_MIN_MB=400 \
+    SURFING_TRANSCODE_MAX_HEIGHT=1280
 EXPOSE 10023 9222
 
 ENTRYPOINT ["/app/surfing-service"]
