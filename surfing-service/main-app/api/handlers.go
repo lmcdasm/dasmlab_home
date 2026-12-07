@@ -18,9 +18,10 @@ import (
 )
 
 var (
-	componentName = "surfing-api"
-	log           = logutil.InitLogger(componentName)
-	maxUploadBytes int64 = 500 << 20 // 500 MiB
+	componentName       = "surfing-api"
+	log                 = logutil.InitLogger(componentName)
+	maxUploadBytes      int64 = 500 << 20  // 500 MiB photos / default
+	maxVideoUploadBytes int64 = 5120 << 20 // 5 GiB camera originals (.MOV); FE scales when possible
 )
 
 func init() {
@@ -29,6 +30,21 @@ func init() {
 			maxUploadBytes = mb << 20
 		}
 	}
+	if raw := strings.TrimSpace(os.Getenv("SURFING_MAX_VIDEO_UPLOAD_MB")); raw != "" {
+		if mb, err := strconv.ParseInt(raw, 10, 64); err == nil && mb > 0 {
+			maxVideoUploadBytes = mb << 20
+		}
+	}
+	if maxVideoUploadBytes < maxUploadBytes {
+		maxVideoUploadBytes = maxUploadBytes
+	}
+}
+
+func uploadLimitForMediaType(mediaType string) int64 {
+	if strings.EqualFold(strings.TrimSpace(mediaType), "video") {
+		return maxVideoUploadBytes
+	}
+	return maxUploadBytes
 }
 
 func IsAlive(c *gin.Context) {
@@ -177,7 +193,8 @@ func UploadMedia(c *gin.Context) {
 		return
 	}
 
-	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, maxUploadBytes)
+	// Allow video ceiling on the wire; reject oversize after type sniff.
+	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, maxVideoUploadBytes)
 
 	file, header, err := c.Request.FormFile("file")
 	if err != nil {
@@ -195,6 +212,10 @@ func UploadMedia(c *gin.Context) {
 	mediaType, ext := detectMediaType(data, header.Filename)
 	if mediaType == "" {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "unsupported file type (photos and videos only)"})
+		return
+	}
+	if int64(len(data)) > uploadLimitForMediaType(mediaType) {
+		c.JSON(http.StatusRequestEntityTooLarge, gin.H{"error": "file exceeds upload limit"})
 		return
 	}
 

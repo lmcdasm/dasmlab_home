@@ -187,13 +187,15 @@ func AICurate(c *gin.Context) {
 	c.JSON(http.StatusOK, out)
 }
 
-// TranscodeMedia stub — on-the-fly / job compression for .MOV etc.
+// TranscodeMedia — server job hook for .MOV etc.
+// Today the FE accepts oversized camera video and scales in-browser before PUT.
+// This endpoint remains the future cdn-mgr/ffmpeg path for already-landed drafts.
 func TranscodeMedia(c *gin.Context) {
 	c.JSON(http.StatusAccepted, gin.H{
-		"status":  "queued",
-		"message": "Transcode/compress adapter not online yet — cdn-mgr will run spot/vLLM or ffmpeg jobs per realm.",
+		"status":  "deferred",
+		"message": "Server transcoder not online yet — oversized uploads are scaled in-browser (≤1280p) before direct-to-CDN.",
 		"day_id":  c.Param("id"),
 		"media":   c.Param("mediaId"),
-		"hint":    "Prefer publishing a compressed derivative to R2; originals stay in draft/original/.",
+		"hint":    "cdn-mgr will later write derived/… from draft/original/; Curate & publish compress=true queues that path.",
 	})
 }

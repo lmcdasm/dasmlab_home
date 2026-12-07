@@ -48,8 +48,15 @@ func PresignMediaUpload(c *gin.Context) {
 	if contentType == "" {
 		contentType = mimeFromExt(ext, mediaType)
 	}
-	if req.Size > maxUploadBytes {
-		c.JSON(http.StatusRequestEntityTooLarge, gin.H{"error": "file exceeds upload limit"})
+	limit := uploadLimitForMediaType(mediaType)
+	if req.Size > limit {
+		c.JSON(http.StatusRequestEntityTooLarge, gin.H{
+			"error":      "file exceeds upload limit",
+			"limit_mb":   limit >> 20,
+			"size":       req.Size,
+			"media_type": mediaType,
+			"hint":       "large camera video should be scaled in-browser before PUT; retry after refresh if FE is old",
+		})
 		return
 	}
 
@@ -94,7 +101,11 @@ func PresignMediaUpload(c *gin.Context) {
 	}
 
 	ctx := c.Request.Context()
-	putURL, err := mediaObjectStore.PresignPut(ctx, key, contentType, 20*time.Minute)
+	expiry := 20 * time.Minute
+	if req.Size > (500 << 20) {
+		expiry = 2 * time.Hour
+	}
+	putURL, err := mediaObjectStore.PresignPut(ctx, key, contentType, expiry)
 	if err != nil {
 		c.JSON(http.StatusBadGateway, gin.H{"error": "could not mint upload URL: " + err.Error()})
 		return
@@ -109,7 +120,7 @@ func PresignMediaUpload(c *gin.Context) {
 		},
 		"object_key": key,
 		"public_url": item.URL,
-		"expires_in": 1200,
+		"expires_in": int(expiry.Seconds()),
 		"mode":       "direct-r2-draft",
 	})
 }

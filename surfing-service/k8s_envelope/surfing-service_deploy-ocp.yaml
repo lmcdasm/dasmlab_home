@@ -37,6 +37,9 @@ spec:
               value: "10023"
             - name: SURFING_MAX_UPLOAD_MB
               value: "500"
+            # Camera originals (.MOV) — FE scales oversized clips before PUT when possible.
+            - name: SURFING_MAX_VIDEO_UPLOAD_MB
+              value: "5120"
             - name: SURFING_PRELOAD_DIR
               value: /data/preload
             - name: SURFING_OBJECT_STORE
