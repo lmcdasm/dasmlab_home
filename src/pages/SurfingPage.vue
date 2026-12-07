@@ -254,7 +254,7 @@
           >
             <q-icon name="waves" size="40px" class="q-mb-sm drop-zone__icon" />
             <div class="text-subtitle2">Drop photos or videos into this session</div>
-            <div class="text-caption">or click to browse · uploads go direct-to-CDN · activity shares via + link</div>
+            <div class="text-caption">or click to browse · large .MOV scaled down in-browser · direct-to-CDN · activity shares via + link</div>
             <input
               :ref="(el) => setFileInput(day.id, el)"
               type="file"
@@ -296,13 +296,16 @@
                 <div class="queue-item__meta">
                   <div class="queue-item__name">{{ item.file.name }}</div>
                   <q-linear-progress
-                    v-if="item.status === 'uploading' || item.status === 'queued'"
-                    :value="item.status === 'queued' ? 0 : item.progress / 100"
+                    v-if="item.status === 'uploading' || item.status === 'queued' || item.status === 'scaling'"
+                    :value="(item.status === 'queued') ? 0 : item.progress / 100"
                     :indeterminate="item.status === 'queued'"
                     color="primary"
                     class="q-mt-xs"
                   />
-                  <div v-else-if="item.status === 'done'" class="text-positive text-caption">Uploaded</div>
+                  <div v-if="item.status === 'scaling'" class="text-caption text-grey-7">Scaling down oversized clip…</div>
+                  <div v-else-if="item.status === 'done'" class="text-positive text-caption">
+                    Uploaded<template v-if="item.note"> · {{ item.note }}</template>
+                  </div>
                   <div v-else-if="item.status === 'error'" class="text-negative text-caption">{{ item.error }}</div>
                 </div>
               </div>
@@ -849,6 +852,7 @@ import {
   updateMedia,
   uploadMedia
 } from 'src/services/surfingApi'
+import { maybeScaleVideo, VIDEO_SOFT_LIMIT_BYTES } from 'src/lib/videoScale'
 
 const $q = useQuasar()
 const { isAdmin, oidcEnabled, login, canManageSpace, authenticated } = useAuth()
@@ -1247,7 +1251,7 @@ function queueForDay(dayId) {
 function queueStats(dayId) {
   const items = queueForDay(dayId)
   return {
-    active: items.filter((i) => i.status === 'queued' || i.status === 'uploading').length,
+    active: items.filter((i) => i.status === 'queued' || i.status === 'uploading' || i.status === 'scaling').length,
     done: items.filter((i) => i.status === 'done').length,
     error: items.filter((i) => i.status === 'error').length
   }
@@ -1516,10 +1520,21 @@ function enqueueFiles(dayId, files) {
   pumpUploadQueue()
 }
 
-const UPLOAD_CONCURRENCY = 3
+const UPLOAD_CONCURRENCY = 2
 const UPLOAD_MAX_ATTEMPTS = 3
 let uploadWorkers = 0
 let uploadReloadTimer = null
+// Serialize in-browser video scale — parallel MediaRecorder melts the tab on multi-GB .MOV.
+let scaleChain = Promise.resolve()
+
+function withScaleLock(fn) {
+  const run = scaleChain.then(fn, fn)
+  scaleChain = run.then(
+    () => undefined,
+    () => undefined
+  )
+  return run
+}
 
 function pumpUploadQueue() {
   while (uploadWorkers < UPLOAD_CONCURRENCY) {
@@ -1537,7 +1552,30 @@ function pumpUploadQueue() {
 async function runUpload(queueItem) {
   queueItem.attempts = (queueItem.attempts || 0) + 1
   try {
-    await uploadMedia(queueItem.dayId, queueItem.file, {}, (progress) => {
+    queueItem.error = ''
+    let working = queueItem.file
+    const likelyVideo =
+      (queueItem.file?.type || '').startsWith('video/') ||
+      /\.(mov|mp4|m4v|webm|avi|mkv)$/i.test(queueItem.file?.name || '')
+    if (likelyVideo && queueItem.file.size > VIDEO_SOFT_LIMIT_BYTES) {
+      // Only serialize the heavy re-encode; CDN PUTs can overlap.
+      const scaled = await withScaleLock(async () => {
+        queueItem.status = 'scaling'
+        return maybeScaleVideo(queueItem.file, {
+          onProgress: (pct) => {
+            if (queueItem.status === 'scaling') queueItem.progress = pct
+          }
+        })
+      })
+      if (scaled?.scaled) {
+        working = scaled.file
+        queueItem.file = scaled.file
+        queueItem.note = scaled.note || 'scaled'
+      }
+    }
+    queueItem.status = 'uploading'
+    queueItem.progress = 0
+    await uploadMedia(queueItem.dayId, working, {}, (progress) => {
       queueItem.progress = progress
     })
     queueItem.status = 'done'
@@ -1546,7 +1584,7 @@ async function runUpload(queueItem) {
     // Drop successful rows after a short beat so the box doesn't grow forever.
     setTimeout(() => {
       uploadQueue.value = uploadQueue.value.filter((i) => i.id !== queueItem.id)
-    }, 3500)
+    }, 4500)
   } catch (err) {
     if (queueItem.attempts < UPLOAD_MAX_ATTEMPTS) {
       queueItem.status = 'queued'

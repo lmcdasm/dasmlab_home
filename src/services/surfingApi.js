@@ -105,6 +105,35 @@ export async function uploadMedia(dayId, file, meta = {}, onProgress) {
   }
 }
 
+/**
+ * Accept oversized camera video into the queue, scale in-browser, then upload.
+ * onPhase('scaling'|'uploading', pct) is optional for UI status.
+ */
+export async function uploadMediaAcceptScale(dayId, file, meta = {}, onPhase) {
+  const { maybeScaleVideo } = await import('src/lib/videoScale.js')
+  let working = file
+  let scaleNote = ''
+  try {
+    const result = await maybeScaleVideo(file, {
+      onProgress: (pct) => {
+        if (typeof onPhase === 'function') onPhase('scaling', pct)
+      }
+    })
+    working = result.file
+    if (result.scaled) scaleNote = result.note || 'scaled'
+  } catch {
+    working = file
+  }
+  if (typeof onPhase === 'function') onPhase('uploading', 0)
+  const media = await uploadMedia(dayId, working, meta, (pct) => {
+    if (typeof onPhase === 'function') onPhase('uploading', pct)
+  })
+  if (scaleNote && media && typeof media === 'object') {
+    media._scaled = scaleNote
+  }
+  return media
+}
+
 async function uploadMediaDirect(dayId, file, meta = {}, onProgress) {
   const filename = file.name || 'upload.bin'
   const contentType = file.type || 'application/octet-stream'
