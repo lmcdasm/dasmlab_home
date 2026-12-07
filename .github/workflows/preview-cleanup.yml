@@ -14,7 +14,7 @@ jobs:
     runs-on: [self-hosted]
     if: github.event_name == 'workflow_dispatch' || github.event.pull_request.merged == true || github.event.action == 'closed'
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Remove preview GitOps file
         env:
           PREVIEW_ACTOR: ${{ inputs.actor || github.event.pull_request.user.login || github.actor }}
