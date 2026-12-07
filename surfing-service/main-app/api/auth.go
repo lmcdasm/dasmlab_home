@@ -9,6 +9,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"html"
 	"net/http"
 	"net/url"
 	"os"
@@ -205,17 +206,18 @@ func AuthCallback(c *gin.Context) {
 	cfg.RedirectURL = oauthRedirectURI(origin)
 	tok, err := cfg.Exchange(oidc.ClientContext(c.Request.Context(), oidcHTTPClient()), code)
 	if err != nil {
-		c.JSON(http.StatusBadGateway, gin.H{"error": "token exchange failed", "detail": err.Error()})
+		log.Warnf("OIDC token exchange failed: %v", err)
+		authCallbackError(c, http.StatusBadRequest, "token exchange failed", err.Error(), origin)
 		return
 	}
 	rawID, okTok := tok.Extra("id_token").(string)
 	if !okTok || rawID == "" {
-		c.JSON(http.StatusBadGateway, gin.H{"error": "missing id_token"})
+		authCallbackError(c, http.StatusBadRequest, "missing id_token", "", origin)
 		return
 	}
 	idTok, err := authSvc.verifier.Verify(c.Request.Context(), rawID)
 	if err != nil {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "invalid id_token"})
+		authCallbackError(c, http.StatusUnauthorized, "invalid id_token", err.Error(), origin)
 		return
 	}
 	var claims map[string]any
@@ -226,10 +228,10 @@ func AuthCallback(c *gin.Context) {
 		mergeRolesIntoUser(&user, accessClaims, authSvc.cfg.ClientID)
 	}
 	applyOwnerUsernames(&user)
+	// Session cookie must stay small: stuffing the JWT made nginx return HTML 502
+	// ("upstream sent too big header") on the browser callback redirect.
 	payload, _ := json.Marshal(map[string]any{
-		"user":         user,
-		"access_token": tok.AccessToken,
-		"expiry":       tok.Expiry.UTC().Format(time.RFC3339),
+		"user": user,
 	})
 	setAuthCookie(c, cookieSession, base64.RawURLEncoding.EncodeToString(payload), int(sessionTTL.Seconds()))
 	setAuthCookie(c, cookieState, "", -1)
@@ -244,6 +246,51 @@ func AuthCallback(c *gin.Context) {
 		return
 	}
 	c.Redirect(http.StatusFound, dest+"/#/surfing")
+}
+
+// authCallbackError responds to OAuth callback failures. Prefer 4xx (not 502) so
+// nginx does not replace the body with its generic Bad Gateway page; browsers get
+// a short HTML retry page instead of raw JSON.
+func authCallbackError(c *gin.Context, status int, errMsg, detail, origin string) {
+	if origin == "" {
+		origin = requestAppOrigin(c)
+	}
+	if origin == "" && authSvc != nil {
+		origin = authSvc.cfg.AppPublicURL
+	}
+	accept := c.GetHeader("Accept")
+	wantsHTML := strings.Contains(accept, "text/html") || accept == "" || strings.Contains(accept, "*/*")
+	if wantsHTML && !strings.Contains(accept, "application/json") {
+		retry := origin
+		if retry == "" {
+			retry = "/"
+		} else {
+			retry = strings.TrimRight(retry, "/") + "/#/surfing"
+		}
+		body := fmt.Sprintf(
+			`<!DOCTYPE html><html><head><meta charset="utf-8"><title>Sign-in failed</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>body{font-family:system-ui,sans-serif;max-width:32rem;margin:3rem auto;padding:0 1rem;line-height:1.5}
+a{color:#0b5}code{font-size:.9em;word-break:break-word}</style></head><body>
+<h1>Sign-in failed</h1><p>%s</p>%s<p><a href="%s">Back to Surfing</a> · <a href="/api/surfing/auth/login">Try Sign in again</a></p>
+</body></html>`,
+			html.EscapeString(errMsg),
+			func() string {
+				if detail == "" {
+					return ""
+				}
+				return "<p><code>" + html.EscapeString(detail) + "</code></p>"
+			}(),
+			html.EscapeString(retry),
+		)
+		c.Data(status, "text/html; charset=utf-8", []byte(body))
+		return
+	}
+	out := gin.H{"error": errMsg}
+	if detail != "" {
+		out["detail"] = detail
+	}
+	c.JSON(status, out)
 }
 
 func AuthLogout(c *gin.Context) {
@@ -281,12 +328,26 @@ func AuthMe(c *gin.Context) {
 		return
 	}
 	emitLoginOnce(c, user)
+	managed := managedSpaceIDs(user)
 	c.JSON(http.StatusOK, gin.H{
-		"authenticated":      true,
-		"oidc_enabled":       true,
-		"user":               user,
-		"can_view_activity":  canViewActivity(user) && user.IsAdmin,
+		"authenticated":     true,
+		"oidc_enabled":      true,
+		"user":              user,
+		"can_view_activity": canViewActivity(user) && user.IsAdmin,
+		"managed_space_ids": managed,
 	})
+}
+
+func managedSpaceIDs(u AuthUser) []string {
+	spaceMu.RLock()
+	defer spaceMu.RUnlock()
+	ids := make([]string, 0)
+	for _, s := range spaceStore {
+		if canManageSpace(u, s) {
+			ids = append(ids, s.ID)
+		}
+	}
+	return ids
 }
 
 func currentUser(c *gin.Context) (AuthUser, bool) {
@@ -593,15 +654,26 @@ func randomString(n int) (string, error) {
 	return base64.RawURLEncoding.EncodeToString(b), nil
 }
 
-// RequireOwner returns 401/403 for mutating owner-only endpoints when OIDC is on.
+func oidcBypass(c *gin.Context) bool {
+	if authSvc == nil || !authSvc.enabled() {
+		return true
+	}
+	// In-pod rescue / ops: curl to 127.0.0.1 bypasses OIDC (never exposed publicly).
+	if ip := c.ClientIP(); ip == "127.0.0.1" || ip == "::1" {
+		return true
+	}
+	return false
+}
+
+// RequireOwner keeps site-admin semantics for legacy callers (activity, etc.).
 func RequireOwner() gin.HandlerFunc {
+	return RequireSiteAdmin()
+}
+
+// RequireSiteAdmin allows only site admins (admin role / OIDC_OWNER_USERNAMES).
+func RequireSiteAdmin() gin.HandlerFunc {
 	return func(c *gin.Context) {
-		if authSvc == nil || !authSvc.enabled() {
-			c.Next()
-			return
-		}
-		// In-pod rescue / ops: curl to 127.0.0.1 bypasses OIDC (never exposed publicly).
-		if ip := c.ClientIP(); ip == "127.0.0.1" || ip == "::1" {
+		if oidcBypass(c) {
 			c.Next()
 			return
 		}
@@ -616,4 +688,75 @@ func RequireOwner() gin.HandlerFunc {
 		}
 		c.Next()
 	}
+}
+
+// RequireAuthenticated requires any signed-in OIDC user.
+func RequireAuthenticated() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		if oidcBypass(c) {
+			c.Next()
+			return
+		}
+		if _, ok := currentUser(c); !ok {
+			c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": "sign in required"})
+			return
+		}
+		c.Next()
+	}
+}
+
+// RequireDayManager allows site admin or the owner of the day's space (:id param).
+func RequireDayManager() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		if oidcBypass(c) {
+			c.Next()
+			return
+		}
+		u, ok := currentUser(c)
+		if !ok {
+			c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": "sign in required"})
+			return
+		}
+		if u.IsAdmin {
+			c.Next()
+			return
+		}
+		dayID := c.Param("id")
+		if dayID == "" {
+			c.AbortWithStatusJSON(http.StatusBadRequest, gin.H{"error": "day id required"})
+			return
+		}
+		storeMu.RLock()
+		day, exists := dayStore[dayID]
+		storeMu.RUnlock()
+		if !exists {
+			c.AbortWithStatusJSON(http.StatusNotFound, gin.H{"error": "day not found"})
+			return
+		}
+		if !canManageSpaceID(u, day.SpaceID) {
+			c.AbortWithStatusJSON(http.StatusForbidden, gin.H{"error": "not allowed to manage this album"})
+			return
+		}
+		c.Next()
+	}
+}
+
+func canManageDayContext(c *gin.Context, dayID string) bool {
+	if oidcBypass(c) {
+		return true
+	}
+	u, ok := currentUser(c)
+	if !ok {
+		return false
+	}
+	if u.IsAdmin {
+		return true
+	}
+	storeMu.RLock()
+	day, exists := dayStore[dayID]
+	storeMu.RUnlock()
+	if !exists {
+		return false
+	}
+	return canManageSpaceID(u, day.SpaceID)
 }

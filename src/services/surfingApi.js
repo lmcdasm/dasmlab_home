@@ -52,8 +52,29 @@ export function mediaKind(item) {
   return 'photo'
 }
 
-export async function fetchDays() {
-  const { data } = await client.get('/days')
+export async function fetchSpaces() {
+  const { data } = await client.get('/spaces')
+  return data || []
+}
+
+export async function createSpace(payload) {
+  const { data } = await client.post('/spaces', payload)
+  return data
+}
+
+export async function patchSpace(spaceId, payload) {
+  const { data } = await client.patch(`/spaces/${spaceId}`, payload)
+  return data
+}
+
+export async function deleteSpace(spaceId) {
+  await client.delete(`/spaces/${spaceId}`)
+}
+
+export async function fetchDays(spaceId) {
+  const { data } = spaceId
+    ? await client.get(`/spaces/${spaceId}/days`)
+    : await client.get('/days')
   return sortDays(data || [])
 }
 

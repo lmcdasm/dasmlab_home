@@ -26,6 +26,7 @@
             @click="openShareSheet()"
           />
           <q-btn
+            v-if="canManageActiveSpace"
             outline
             color="primary"
             icon="auto_awesome"
@@ -41,49 +42,57 @@
       </div>
     </section>
 
-    <div class="surfing-related-stack">
-      <a
-        class="dasm-panel surfing-related"
-        :href="PRODUCT_URLS.cameraScrape"
-        target="_blank"
-        rel="noopener noreferrer"
-      >
-        <div class="surfing-related__icon" aria-hidden="true">
-          <q-icon name="videocam" size="26px" />
-        </div>
-        <div class="surfing-related__body">
-          <div class="surfing-related__title">Live Cams</div>
-          <div class="text-caption text-grey-7">
-            Ste-Agathe · Jibe City — scrape snapshots and stitch timelapses from the spots you ride.
-          </div>
-        </div>
-        <q-icon name="open_in_new" size="18px" color="grey-6" />
-      </a>
-
-      <a
-        class="dasm-panel surfing-related"
-        :href="PRODUCT_URLS.bonaireInfo"
-        target="_blank"
-        rel="noopener noreferrer"
-      >
-        <div class="surfing-related__icon surfing-related__icon--bonaire" aria-hidden="true">
-          <q-icon name="travel_explore" size="26px" />
-        </div>
-        <div class="surfing-related__body">
-          <div class="surfing-related__title">Bonaire Info</div>
-          <div class="text-caption text-grey-7">
-            Budgets, property research, healthcare, and relocation guides — island-life context for your sessions.
-          </div>
-        </div>
-        <q-icon name="open_in_new" size="18px" color="grey-6" />
-      </a>
-    </div>
-
     <div v-if="loadError" class="dasm-panel surfing-alert">
       <q-icon name="cloud_off" size="28px" class="q-mb-sm" />
       <div class="text-subtitle2">Surfing service is offline</div>
       <div class="text-caption">{{ loadError }}</div>
     </div>
+
+    <section v-else-if="!activeSpaceId" class="surfing-spaces-section q-gutter-md">
+      <div class="surfing-spaces-head">
+        <div>
+          <div class="dasm-caps">Albums by person</div>
+          <h2 class="surfing-spaces-title">Choose a gallery</h2>
+          <p class="text-caption text-grey-7">
+            Open someone’s albums. What you see inside follows each owner’s public / private settings.
+          </p>
+        </div>
+        <q-btn
+          v-if="isAdmin"
+          unelevated
+          color="primary"
+          icon="person_add"
+          label="New space"
+          @click="openCreateSpace"
+        />
+      </div>
+
+      <div class="surfing-spaces-grid">
+        <button
+          v-for="space in spaces"
+          :key="space.id"
+          type="button"
+          class="dasm-panel surfing-space-card"
+          @click="openSpace(space)"
+        >
+          <div class="surfing-space-card__icon" aria-hidden="true">
+            <q-icon name="photo_album" size="28px" />
+          </div>
+          <div class="surfing-space-card__body">
+            <div class="surfing-space-card__title">{{ space.title }}</div>
+            <div class="text-caption text-grey-7">
+              {{ space.display_name || space.owner_username }}
+              · {{ space.album_count || 0 }} album{{ (space.album_count || 0) === 1 ? '' : 's' }}
+            </div>
+          </div>
+          <q-icon name="chevron_right" size="20px" color="grey-6" />
+        </button>
+      </div>
+
+      <div v-if="!spaces.length" class="dasm-panel text-center q-pa-lg text-grey-7">
+        No album spaces yet.
+      </div>
+    </section>
 
     <section
       v-else
@@ -91,6 +100,17 @@
       :style="workspaceThemeStyle"
     >
       <div class="surfing-toolbar">
+        <q-btn
+          flat
+          dense
+          round
+          icon="arrow_back"
+          class="surfing-back-btn"
+          @click="leaveSpace"
+        >
+          <q-tooltip>All album spaces</q-tooltip>
+        </q-btn>
+        <div class="surfing-space-label">{{ activeSpace?.title || 'Albums' }}</div>
         <q-tabs
           v-model="activeDayId"
           dense
@@ -111,6 +131,7 @@
         </q-tabs>
 
         <q-btn
+          v-if="canManageActiveSpace"
           round
           color="primary"
           icon="add"
@@ -133,7 +154,7 @@
               <div class="day-title-row">
                 <h2 class="day-title">{{ day.title }}</h2>
                 <q-btn
-                  v-if="isAdmin"
+                  v-if="canManageActiveSpace"
                   flat
                   dense
                   round
@@ -162,7 +183,7 @@
             </div>
             <div class="day-header__actions">
               <q-btn
-                v-if="isAdmin"
+                v-if="canManageActiveSpace"
                 unelevated
                 dense
                 color="primary"
@@ -174,7 +195,7 @@
                 <q-tooltip>{{ publishButtonHint(day) }}</q-tooltip>
               </q-btn>
               <q-btn
-                v-if="isAdmin"
+                v-if="canManageActiveSpace"
                 outline
                 dense
                 color="primary"
@@ -182,22 +203,47 @@
                 label="AI Curate"
                 @click="runAICurate(day)"
               />
-              <q-btn flat dense round icon="ios_share" color="primary" @click="openShareSheet(day)">
+              <q-btn
+                v-if="canManageActiveSpace"
+                flat
+                dense
+                round
+                icon="ios_share"
+                color="primary"
+                @click="openShareSheet(day)"
+              >
                 <q-tooltip>Share album</q-tooltip>
               </q-btn>
               <q-btn flat dense round icon="link" color="primary" @click="copyShareLink(day)">
                 <q-tooltip>Copy album page link</q-tooltip>
               </q-btn>
-              <q-btn flat dense round icon="add_link" color="primary" @click="openAddLink(day)">
+              <q-btn
+                v-if="canManageActiveSpace"
+                flat
+                dense
+                round
+                icon="add_link"
+                color="primary"
+                @click="openAddLink(day)"
+              >
                 <q-tooltip>Add activity / share link</q-tooltip>
               </q-btn>
-              <q-btn flat dense round icon="delete_outline" color="negative" @click="confirmDeleteDay(day)">
+              <q-btn
+                v-if="canManageActiveSpace"
+                flat
+                dense
+                round
+                icon="delete_outline"
+                color="negative"
+                @click="confirmDeleteDay(day)"
+              >
                 <q-tooltip>Delete day</q-tooltip>
               </q-btn>
             </div>
           </div>
 
           <div
+            v-if="canManageActiveSpace"
             class="drop-zone"
             :class="{ 'drop-zone--active': dragOverDayId === day.id }"
             @dragenter.prevent="onDragEnter(day.id)"
@@ -374,7 +420,7 @@
                   :day-id="day.id"
                   :publishing="publishingDayId === day.id"
                   :tagging="taggingMedia"
-                  :is-admin="isAdmin"
+                  :is-admin="canManageActiveSpace"
                   @view="(item) => openViewer(item, day)"
                   @share="(item) => openShareSheet(day, item)"
                   @cdn="openOutbound"
@@ -433,7 +479,7 @@
                             <q-btn flat dense size="sm" icon="open_in_new" label="CDN" @click="openOutbound(item)" />
                             <q-btn flat dense size="sm" icon="visibility_off" @click="removeMedia(day, item)" />
                             <q-btn
-                              v-if="isAdmin && item.hidden"
+                              v-if="canManageActiveSpace && item.hidden"
                               flat
                               dense
                               size="sm"
@@ -496,11 +542,59 @@
         <q-tab-panel v-if="!days.length" name="" class="q-pa-lg text-center">
           <q-icon name="sailing" size="48px" class="q-mb-md" />
           <div class="text-h6 q-mb-sm">No sessions yet</div>
-          <div class="text-body2 q-mb-md">Create your first day, then drop photos, clips, or activity links into it.</div>
-          <q-btn color="primary" icon="add" label="Create first day" @click="openCreateDay" />
+          <div class="text-body2 q-mb-md">
+            {{ canManageActiveSpace
+              ? 'Create your first day, then drop photos, clips, or activity links into it.'
+              : 'This space has no published albums yet.' }}
+          </div>
+          <q-btn
+            v-if="canManageActiveSpace"
+            color="primary"
+            icon="add"
+            label="Create first day"
+            @click="openCreateDay"
+          />
         </q-tab-panel>
       </q-tab-panels>
     </section>
+
+    <div class="surfing-related-stack">
+      <a
+        class="dasm-panel surfing-related"
+        :href="PRODUCT_URLS.cameraScrape"
+        target="_blank"
+        rel="noopener noreferrer"
+      >
+        <div class="surfing-related__icon" aria-hidden="true">
+          <q-icon name="videocam" size="26px" />
+        </div>
+        <div class="surfing-related__body">
+          <div class="surfing-related__title">Live Cams</div>
+          <div class="text-caption text-grey-7">
+            Ste-Agathe · Jibe City — scrape snapshots and stitch timelapses from the spots you ride.
+          </div>
+        </div>
+        <q-icon name="open_in_new" size="18px" color="grey-6" />
+      </a>
+
+      <a
+        class="dasm-panel surfing-related"
+        :href="PRODUCT_URLS.bonaireInfo"
+        target="_blank"
+        rel="noopener noreferrer"
+      >
+        <div class="surfing-related__icon surfing-related__icon--bonaire" aria-hidden="true">
+          <q-icon name="travel_explore" size="26px" />
+        </div>
+        <div class="surfing-related__body">
+          <div class="surfing-related__title">Bonaire Info</div>
+          <div class="text-caption text-grey-7">
+            Budgets, property research, healthcare, and relocation guides — island-life context for your sessions.
+          </div>
+        </div>
+        <q-icon name="open_in_new" size="18px" color="grey-6" />
+      </a>
+    </div>
 
     <ShareSheet
       v-model="shareOpen"
@@ -508,6 +602,24 @@
       :media-id="shareMediaId"
       :album-page="shareAlbumPage"
     />
+
+    <q-dialog v-model="createSpaceOpen">
+      <q-card style="min-width: 340px">
+        <q-card-section>
+          <div class="text-h6">New album space</div>
+          <div class="text-caption text-grey-7">Assign a Keycloak username as owner of this card.</div>
+        </q-card-section>
+        <q-card-section class="q-gutter-sm">
+          <q-input v-model="newSpace.display_name" label="Display name (e.g. John)" filled dense autofocus />
+          <q-input v-model="newSpace.owner_username" label="Owner username (Keycloak)" filled dense />
+          <q-input v-model="newSpace.title" label="Card title (optional)" filled dense hint="Defaults to Display name's Albums" />
+        </q-card-section>
+        <q-card-actions align="right">
+          <q-btn flat label="Cancel" v-close-popup />
+          <q-btn color="primary" label="Create space" :loading="creatingSpace" @click="submitCreateSpace" />
+        </q-card-actions>
+      </q-card>
+    </q-dialog>
 
     <q-dialog v-model="createDayOpen">
       <q-card style="min-width: 320px">
@@ -717,9 +829,11 @@ import {
   addMediaLink,
   aiCurate,
   createDay,
+  createSpace,
   deleteDay,
   deleteMedia,
   fetchDays,
+  fetchSpaces,
   generateTheme,
   mediaDownloadUrl,
   mediaKind,
@@ -737,13 +851,30 @@ import {
 } from 'src/services/surfingApi'
 
 const $q = useQuasar()
-const { isAdmin, oidcEnabled, login } = useAuth()
+const { isAdmin, oidcEnabled, login, canManageSpace, authenticated } = useAuth()
+
+const spaces = ref([])
+const activeSpaceId = ref('')
+const createSpaceOpen = ref(false)
+const creatingSpace = ref(false)
+const newSpace = reactive({
+  title: '',
+  owner_username: '',
+  display_name: ''
+})
 
 const days = ref([])
 const activeDayId = ref('')
 const loadError = ref('')
 const createDayOpen = ref(false)
 const creatingDay = ref(false)
+
+const activeSpace = computed(() => spaces.value.find((s) => s.id === activeSpaceId.value) || null)
+const canManageActiveSpace = computed(() => {
+  if (!oidcEnabled.value) return true
+  if (!authenticated.value) return false
+  return canManageSpace(activeSpace.value)
+})
 const editDayOpen = ref(false)
 const savingDay = ref(false)
 const editDayId = ref('')
@@ -968,7 +1099,7 @@ async function onVideoMeta(day, item, ev) {
   if (!item?.id || !Number.isFinite(sec) || sec <= 0) return
   durationCache[item.id] = sec
   // Persist once for owner so next load sorts without re-probing every clip.
-  if (!isAdmin.value || item.duration_sec > 0 || durationPersistPending.has(item.id)) return
+  if (!canManageActiveSpace.value || item.duration_sec > 0 || durationPersistPending.has(item.id)) return
   durationPersistPending.add(item.id)
   try {
     await updateMedia(day.id, item.id, { duration_sec: Math.round(sec * 10) / 10 })
@@ -1128,9 +1259,23 @@ function clearFinishedUploads(dayId) {
   )
 }
 
-async function loadDays(selectId) {
+async function loadSpaces() {
   try {
-    const data = await fetchDays()
+    spaces.value = await fetchSpaces()
+    loadError.value = ''
+  } catch (err) {
+    loadError.value = err?.message || 'Could not reach surfing service'
+  }
+}
+
+async function loadDays(selectId) {
+  if (!activeSpaceId.value) {
+    days.value = []
+    activeDayId.value = ''
+    return
+  }
+  try {
+    const data = await fetchDays(activeSpaceId.value)
     days.value = data
     loadError.value = ''
     if (!data.length) {
@@ -1149,7 +1294,53 @@ async function loadDays(selectId) {
   }
 }
 
+async function openSpace(space) {
+  activeSpaceId.value = space.id
+  activeDayId.value = ''
+  await loadDays()
+}
+
+function leaveSpace() {
+  activeSpaceId.value = ''
+  days.value = []
+  activeDayId.value = ''
+  loadSpaces()
+}
+
+function openCreateSpace() {
+  newSpace.title = ''
+  newSpace.owner_username = ''
+  newSpace.display_name = ''
+  createSpaceOpen.value = true
+}
+
+async function submitCreateSpace() {
+  if (!newSpace.owner_username.trim()) {
+    $q.notify({ type: 'warning', message: 'Owner username is required' })
+    return
+  }
+  creatingSpace.value = true
+  try {
+    await createSpace({
+      title: newSpace.title.trim(),
+      owner_username: newSpace.owner_username.trim(),
+      display_name: newSpace.display_name.trim()
+    })
+    createSpaceOpen.value = false
+    await loadSpaces()
+    $q.notify({ type: 'positive', message: 'Album space created' })
+  } catch (err) {
+    $q.notify({ type: 'negative', message: err?.response?.data?.error || 'Could not create space' })
+  } finally {
+    creatingSpace.value = false
+  }
+}
+
 function openCreateDay() {
+  if (!canManageActiveSpace.value) {
+    $q.notify({ type: 'warning', message: 'Sign in as this space’s owner to create albums' })
+    return
+  }
   newDay.title = ''
   newDay.date = new Date().toISOString().slice(0, 10)
   newDay.location = ''
@@ -1161,15 +1352,21 @@ async function submitCreateDay() {
     $q.notify({ type: 'warning', message: 'Title is required' })
     return
   }
+  if (!activeSpaceId.value) {
+    $q.notify({ type: 'warning', message: 'Open an album space first' })
+    return
+  }
   creatingDay.value = true
   try {
     const day = await createDay({
       title: newDay.title.trim(),
       date: newDay.date,
-      location: newDay.location.trim()
+      location: newDay.location.trim(),
+      space_id: activeSpaceId.value
     })
     createDayOpen.value = false
     await loadDays(day.id)
+    await loadSpaces()
     $q.notify({ type: 'positive', message: 'Day created' })
   } catch (err) {
     $q.notify({ type: 'negative', message: err?.response?.data?.error || 'Could not create day' })
@@ -1242,10 +1439,10 @@ function openNotesEditor(day, item) {
 }
 
 async function saveNotes() {
-  if (oidcEnabled.value && !isAdmin.value) {
+  if (oidcEnabled.value && !canManageActiveSpace.value) {
     $q.notify({
       type: 'warning',
-      message: 'Signed in, but owner role missing — sign out/in, or ask Keycloak admin for dasmlab-home/admin'
+      message: 'Sign in as this space’s owner (or site admin) to edit notes'
     })
     return
   }
@@ -1384,8 +1581,8 @@ function openViewer(item, day) {
 
 async function publishAlbum(day) {
   if (!day?.id) return
-  if (oidcEnabled.value && !isAdmin.value) {
-    $q.notify({ type: 'warning', message: 'Sign in as owner to publish' })
+  if (oidcEnabled.value && !canManageActiveSpace.value) {
+    $q.notify({ type: 'warning', message: 'Sign in as this space’s owner to publish' })
     login()
     return
   }
@@ -1403,8 +1600,8 @@ async function publishAlbum(day) {
 
 async function curateAndPublish(day) {
   if (!day?.id) return
-  if (oidcEnabled.value && !isAdmin.value) {
-    $q.notify({ type: 'warning', message: 'Sign in as owner to publish' })
+  if (oidcEnabled.value && !canManageActiveSpace.value) {
+    $q.notify({ type: 'warning', message: 'Sign in as this space’s owner to publish' })
     login()
     return
   }
@@ -1565,8 +1762,12 @@ async function removeMedia(day, item) {
   })
 }
 
-onMounted(() => {
-  loadDays()
+onMounted(async () => {
+  await loadSpaces()
+  const hashSpace = (window.location.hash.match(/space=([^&]+)/) || [])[1]
+  if (hashSpace && spaces.value.some((s) => s.id === hashSpace)) {
+    await openSpace(spaces.value.find((s) => s.id === hashSpace))
+  }
 })
 </script>
 
@@ -1681,6 +1882,79 @@ onMounted(() => {
 .surfing-hero__hint {
   font-size: 0.82rem;
   color: rgba(220, 245, 238, 0.78);
+}
+
+.surfing-spaces-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+
+.surfing-spaces-title {
+  margin: 0.15rem 0 0.35rem;
+  font-size: 1.55rem;
+  color: var(--surf-ink, #12202c);
+}
+
+.surfing-spaces-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 0.85rem;
+}
+
+.surfing-space-card {
+  display: flex;
+  align-items: center;
+  gap: 0.85rem;
+  text-align: left;
+  cursor: pointer;
+  border: 1px solid rgba(36, 61, 81, 0.12);
+  width: 100%;
+  padding: 1rem 1.05rem;
+  transition: transform 160ms ease, border-color 160ms ease;
+}
+
+.surfing-space-card:hover {
+  transform: translateY(-2px);
+  border-color: rgba(15, 143, 124, 0.45);
+}
+
+.surfing-space-card__icon {
+  width: 48px;
+  height: 48px;
+  border-radius: 14px;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  background: rgba(6, 54, 66, 0.9);
+  color: #9feedd;
+}
+
+.surfing-space-card__body {
+  flex: 1;
+  min-width: 0;
+}
+
+.surfing-space-card__title {
+  font-weight: 650;
+  color: var(--surf-ink, #12202c);
+}
+
+.surfing-space-label {
+  flex-shrink: 0;
+  font-weight: 600;
+  font-size: 0.92rem;
+  color: var(--surf-ink, #12202c);
+  max-width: 10rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.surfing-back-btn {
+  flex-shrink: 0;
 }
 
 .surfing-related-stack {

@@ -153,6 +153,14 @@ func Initialize() error {
 		log.Warnf("Storage: could not load manifest %s: %v", manifestPath, err)
 	}
 
+	if err := loadSpaces(); err != nil {
+		log.Warnf("Storage: could not load spaces: %v", err)
+	}
+
+	if err := ensureDefaultSpaces(); err != nil {
+		log.Warnf("Storage: ensure default spaces failed: %v", err)
+	}
+
 	if err := loadShares(); err != nil {
 		log.Warnf("Storage: could not load shares: %v", err)
 	}
@@ -170,16 +178,24 @@ func Initialize() error {
 		log.Warnf("Storage: preload from %s failed: %v", preloadDir, err)
 	} else if seeded > 0 {
 		log.Infof("Storage: preloaded %d media file(s) from %s", seeded, preloadDir)
+		_ = ensureDefaultSpaces()
 	}
 
 	log.Infof(
-		"Storage: ready data_dir=%s media=%s manifest=%s days=%d",
+		"Storage: ready data_dir=%s media=%s manifest=%s days=%d spaces=%d",
 		dataDir,
 		mediaBasePath,
 		manifestPath,
 		dayCount(),
+		spaceCount(),
 	)
 	return nil
+}
+
+func spaceCount() int {
+	spaceMu.RLock()
+	defer spaceMu.RUnlock()
+	return len(spaceStore)
 }
 
 func dayCount() int {

@@ -40,11 +40,9 @@ func ListDays(c *gin.Context) {
 		log.Warnf("ListDays: reload manifest failed: %v", err)
 	}
 
-	owner := isOwner(c)
-	group := false
-	if u, ok := currentUser(c); ok {
-		group = hasGroupRole(u)
-	}
+	u, authed := currentUser(c)
+	group := authed && hasGroupRole(u)
+	siteAdmin := isOwner(c)
 
 	storeMu.RLock()
 	defer storeMu.RUnlock()
@@ -54,7 +52,8 @@ func ListDays(c *gin.Context) {
 		if day.TagPolicy == "" {
 			day.TagPolicy = "public"
 		}
-		day.Media = projectMediaFor(day.Media, owner, group)
+		manage := siteAdmin || (authed && canManageSpaceID(u, day.SpaceID))
+		day.Media = projectMediaFor(day.Media, manage, group)
 		for i := range day.Media {
 			if day.Media[i].CanDownload {
 				day.Media[i].DownloadPath = "/days/" + day.ID + "/media/" + day.Media[i].ID + "/download"
@@ -74,6 +73,7 @@ func CreateDay(c *gin.Context) {
 		Title    string `json:"title"`
 		Date     string `json:"date"`
 		Location string `json:"location"`
+		SpaceID  string `json:"space_id"`
 	}
 	if err := c.ShouldBindJSON(&req); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid JSON: " + err.Error()})
@@ -84,6 +84,34 @@ func CreateDay(c *gin.Context) {
 	if title == "" {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "title is required"})
 		return
+	}
+
+	spaceID := strings.TrimSpace(req.SpaceID)
+	u, authed := currentUser(c)
+	if spaceID == "" {
+		if authed && !u.IsAdmin {
+			if mine, ok := spaceByOwner(u.PreferredUsername); ok {
+				spaceID = mine.ID
+			}
+		}
+		if spaceID == "" {
+			spaceID = defaultDanSpaceID
+		}
+	}
+	space, ok := getSpace(spaceID)
+	if !ok {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "space not found"})
+		return
+	}
+	if !oidcBypass(c) {
+		if !authed {
+			c.JSON(http.StatusUnauthorized, gin.H{"error": "sign in required"})
+			return
+		}
+		if !canManageSpace(u, space) {
+			c.JSON(http.StatusForbidden, gin.H{"error": "not allowed to create albums in this space"})
+			return
+		}
 	}
 
 	date := strings.TrimSpace(req.Date)
@@ -97,6 +125,7 @@ func CreateDay(c *gin.Context) {
 		Title:     title,
 		Date:      date,
 		Location:  strings.TrimSpace(req.Location),
+		SpaceID:   spaceID,
 		CreatedAt: time.Now().UTC(),
 		Media:     []MediaItem{},
 	}

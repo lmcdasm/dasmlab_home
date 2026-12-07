@@ -23,11 +23,12 @@
 5. Post-logout redirect URIs: `https://dasmlab.org/*`, `https://dasmlab.org`, and the same for each preview origin.
    Logout uses `post_logout_redirect_uri={origin}/` (no `#/…` fragment — Keycloak rejects those).
 6. Copy client secret → K8s secret `surfing-service-system/dasmlab-home-oidc` key `client-secret`
-7. Client role **`admin`** → assign to your user (Filter by clients → dasmlab-home)
-8. Optional client role **`group`** (or `member`) → test “group can download”
-9. Ensure **roles** client scope / User Client Role mapper so `resource_access["dasmlab-home"].roles` includes `admin` (and `group` when testing)
-10. **Add to ID token** AND **Add to access token** must both be ON for that mapper
-11. After role changes: **Sign out + Sign in** (roles are snapshotted into `surf_session` at login)
+7. Client role **`admin`** → assign to site admins (Filter by clients → dasmlab-home). Site admin can create album spaces and assign owners.
+8. Client role **`surfing-user`** → assign to space owners (e.g. lab user `john`). They manage only their assigned Surfing space; they are **not** site admin.
+9. Optional client role **`group`** (or `member`) → test “group can download”
+10. Ensure **roles** client scope / User Client Role mapper so `resource_access["dasmlab-home"].roles` includes `admin` / `surfing-user` / `group` as needed
+11. **Add to ID token** AND **Add to access token** must both be ON for that mapper
+12. After role changes: **Sign out + Sign in** (roles are snapshotted into `surf_session` at login)
 
 Automation: `scripts/ci/ensure-keycloak-preview-uris.sh` (called from `deploy-preview.sh`)
 adds the preview host’s redirect + web-origin using the cluster Keycloak initial-admin secret.
@@ -51,8 +52,9 @@ prod/`APP_PUBLIC_URL`; allowlisted origins:
 
 | Actor | Sees |
 |-------|------|
-| Public (not signed in) | Non-hidden media only; public notes; approved tags; **public** downloads |
-| Owner (`admin` role) | Hidden items **grayed**; private notes; all download levels; approve tags; publish / curate / AI curate |
+| Public (not signed in) | Space cards (Dan’s / John’s / …); inside albums: non-hidden media only; public notes; approved tags; **public** downloads |
+| Site admin (`admin` / `OIDC_OWNER_USERNAMES`) | All spaces; create/assign spaces; full mutate everywhere |
+| Space owner (`surfing-user`, assigned via space `owner_username`) | Same gallery browse + mutate **only inside their space** |
 | Group (`group` / `member` role) | Same as public + **group** downloads |
 
 ### Download access

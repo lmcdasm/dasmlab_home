@@ -26,7 +26,8 @@ func DownloadMedia(c *gin.Context) {
 	item := day.Media[idx]
 	storeMu.RUnlock()
 
-	if item.Hidden && !isOwner(c) {
+	manage := canManageDayContext(c, dayID)
+	if item.Hidden && !manage {
 		c.JSON(http.StatusNotFound, gin.H{"error": "media not found"})
 		return
 	}
@@ -35,12 +36,11 @@ func DownloadMedia(c *gin.Context) {
 	if vis == "" {
 		vis = "public"
 	}
-	owner := isOwner(c)
 	group := false
 	if u, ok := currentUser(c); ok {
 		group = hasGroupRole(u)
 	}
-	if !downloadAllowed(vis, owner, group) {
+	if !downloadAllowed(vis, manage, group) {
 		c.JSON(http.StatusForbidden, gin.H{
 			"error":               "download not allowed for your access level",
 			"download_visibility": vis,
