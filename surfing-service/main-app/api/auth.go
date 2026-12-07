@@ -328,12 +328,26 @@ func AuthMe(c *gin.Context) {
 		return
 	}
 	emitLoginOnce(c, user)
+	managed := managedSpaceIDs(user)
 	c.JSON(http.StatusOK, gin.H{
-		"authenticated":      true,
-		"oidc_enabled":       true,
-		"user":               user,
-		"can_view_activity":  canViewActivity(user) && user.IsAdmin,
+		"authenticated":     true,
+		"oidc_enabled":      true,
+		"user":              user,
+		"can_view_activity": canViewActivity(user) && user.IsAdmin,
+		"managed_space_ids": managed,
 	})
+}
+
+func managedSpaceIDs(u AuthUser) []string {
+	spaceMu.RLock()
+	defer spaceMu.RUnlock()
+	ids := make([]string, 0)
+	for _, s := range spaceStore {
+		if canManageSpace(u, s) {
+			ids = append(ids, s.ID)
+		}
+	}
+	return ids
 }
 
 func currentUser(c *gin.Context) (AuthUser, bool) {
@@ -640,15 +654,26 @@ func randomString(n int) (string, error) {
 	return base64.RawURLEncoding.EncodeToString(b), nil
 }
 
-// RequireOwner returns 401/403 for mutating owner-only endpoints when OIDC is on.
+func oidcBypass(c *gin.Context) bool {
+	if authSvc == nil || !authSvc.enabled() {
+		return true
+	}
+	// In-pod rescue / ops: curl to 127.0.0.1 bypasses OIDC (never exposed publicly).
+	if ip := c.ClientIP(); ip == "127.0.0.1" || ip == "::1" {
+		return true
+	}
+	return false
+}
+
+// RequireOwner keeps site-admin semantics for legacy callers (activity, etc.).
 func RequireOwner() gin.HandlerFunc {
+	return RequireSiteAdmin()
+}
+
+// RequireSiteAdmin allows only site admins (admin role / OIDC_OWNER_USERNAMES).
+func RequireSiteAdmin() gin.HandlerFunc {
 	return func(c *gin.Context) {
-		if authSvc == nil || !authSvc.enabled() {
-			c.Next()
-			return
-		}
-		// In-pod rescue / ops: curl to 127.0.0.1 bypasses OIDC (never exposed publicly).
-		if ip := c.ClientIP(); ip == "127.0.0.1" || ip == "::1" {
+		if oidcBypass(c) {
 			c.Next()
 			return
 		}
@@ -663,4 +688,75 @@ func RequireOwner() gin.HandlerFunc {
 		}
 		c.Next()
 	}
+}
+
+// RequireAuthenticated requires any signed-in OIDC user.
+func RequireAuthenticated() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		if oidcBypass(c) {
+			c.Next()
+			return
+		}
+		if _, ok := currentUser(c); !ok {
+			c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": "sign in required"})
+			return
+		}
+		c.Next()
+	}
+}
+
+// RequireDayManager allows site admin or the owner of the day's space (:id param).
+func RequireDayManager() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		if oidcBypass(c) {
+			c.Next()
+			return
+		}
+		u, ok := currentUser(c)
+		if !ok {
+			c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": "sign in required"})
+			return
+		}
+		if u.IsAdmin {
+			c.Next()
+			return
+		}
+		dayID := c.Param("id")
+		if dayID == "" {
+			c.AbortWithStatusJSON(http.StatusBadRequest, gin.H{"error": "day id required"})
+			return
+		}
+		storeMu.RLock()
+		day, exists := dayStore[dayID]
+		storeMu.RUnlock()
+		if !exists {
+			c.AbortWithStatusJSON(http.StatusNotFound, gin.H{"error": "day not found"})
+			return
+		}
+		if !canManageSpaceID(u, day.SpaceID) {
+			c.AbortWithStatusJSON(http.StatusForbidden, gin.H{"error": "not allowed to manage this album"})
+			return
+		}
+		c.Next()
+	}
+}
+
+func canManageDayContext(c *gin.Context, dayID string) bool {
+	if oidcBypass(c) {
+		return true
+	}
+	u, ok := currentUser(c)
+	if !ok {
+		return false
+	}
+	if u.IsAdmin {
+		return true
+	}
+	storeMu.RLock()
+	day, exists := dayStore[dayID]
+	storeMu.RUnlock()
+	if !exists {
+		return false
+	}
+	return canManageSpaceID(u, day.SpaceID)
 }

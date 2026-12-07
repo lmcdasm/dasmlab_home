@@ -81,6 +81,19 @@ func normalizeMediaKind(item *MediaItem) {
 	}
 }
 
+// AlbumSpace is a tenant album set ("Dan's Albums", "John's Albums").
+type AlbumSpace struct {
+	ID            string    `json:"id"`
+	Title         string    `json:"title"`
+	OwnerUsername string    `json:"owner_username"`
+	DisplayName   string    `json:"display_name"`
+	CreatedAt     time.Time `json:"created_at"`
+	// AlbumCount is projected for listing (not persisted).
+	AlbumCount int `json:"album_count,omitempty"`
+	// CanManage is projected per-request for the signed-in user.
+	CanManage bool `json:"can_manage"`
+}
+
 // DayEntry is an album / trip day (Surfing "day").
 type DayEntry struct {
 	ID        string      `json:"id"`
@@ -89,6 +102,8 @@ type DayEntry struct {
 	Location  string      `json:"location,omitempty"`
 	CreatedAt time.Time   `json:"created_at"`
 	Media     []MediaItem `json:"media"`
+	// SpaceID links the album to a tenant space (AlbumSpace.ID).
+	SpaceID string `json:"space_id,omitempty"`
 	// Published is true when every media item is published (convenience for UI).
 	Published bool `json:"published,omitempty"`
 	// Theme is an AI-tailored banner/background derived from album samples.
