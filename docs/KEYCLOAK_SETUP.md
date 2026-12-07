@@ -24,7 +24,7 @@
    Logout uses `post_logout_redirect_uri={origin}/` (no `#/…` fragment — Keycloak rejects those).
 6. Copy client secret → K8s secret `surfing-service-system/dasmlab-home-oidc` key `client-secret`
 7. Client role **`admin`** → assign to site admins (Filter by clients → dasmlab-home). Site admin can create album spaces and assign owners.
-8. Client role **`surfing-user`** → assign to space owners (e.g. lab user `john`). They manage only their assigned Surfing space; they are **not** site admin.
+8. Client role **`surfing-user`** → assign to space owners (e.g. lab users `john` / `jake`). They manage only their assigned Surfing space; they are **not** site admin.
 9. Optional client role **`group`** (or `member`) → test “group can download”
 10. Ensure **roles** client scope / User Client Role mapper so `resource_access["dasmlab-home"].roles` includes `admin` / `surfing-user` / `group` as needed
 11. **Add to ID token** AND **Add to access token** must both be ON for that mapper
