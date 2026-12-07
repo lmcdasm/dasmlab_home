@@ -101,14 +101,18 @@ func enqueueServerTranscode(dayID, mediaID string, size int64, mediaType string)
 
 func setTranscodeStatus(dayID, mediaID, status string) {
 	storeMu.Lock()
-	defer storeMu.Unlock()
 	day, idx, ok := findMediaLocked(dayID, mediaID)
 	if !ok || idx < 0 {
+		storeMu.Unlock()
 		return
 	}
 	day.Media[idx].TranscodeStatus = status
 	dayStore[dayID] = day
-	_ = persistManifest()
+	storeMu.Unlock()
+	// Never persist while holding storeMu — persistManifest takes RLock (deadlock).
+	if err := persistManifest(); err != nil {
+		log.Warnf("Transcode: persist status=%s day=%s media=%s: %v", status, dayID, mediaID, err)
+	}
 }
 
 func runServerTranscode(dayID, mediaID string) error {
