@@ -15,7 +15,7 @@
           :label="selectMode ? 'Selecting' : 'Select'"
           @click="toggleSelectMode"
         >
-          <q-tooltip>Multi-select clips to remove</q-tooltip>
+          <q-tooltip>Multi-select clips to delete</q-tooltip>
         </q-btn>
         <q-btn
           dense
@@ -71,7 +71,7 @@
             dense
             color="negative"
             icon="delete_outline"
-            label="Remove"
+            label="Delete"
             :disable="!selectedIds.size"
             @click="emitHideSelected"
           />
@@ -221,10 +221,10 @@
               dense
               color="negative"
               icon="delete_outline"
-              label="Remove"
+              label="Delete"
               @click="$emit('hide', selected)"
             >
-              <q-tooltip>Remove from album (soft-hide — bytes stay on storage)</q-tooltip>
+              <q-tooltip>Delete permanently (album + draft/CDN bytes)</q-tooltip>
             </q-btn>
             <q-btn
               v-if="canManage && selected.hidden"
@@ -362,9 +362,9 @@ const modeHint = computed(() => {
     return 'Cards — large thumbnails. Open a clip for the full viewer.'
   }
   if (selectMode.value) {
-    return 'Cabinet — select clips, then Remove. Soft-hide only (bytes stay on storage).'
+    return 'Cabinet — select clips, then Delete. Permanently removes album row + draft/CDN bytes.'
   }
-  return 'Cabinet — smaller player view · day drawers by time · Select for multi-remove'
+  return 'Cabinet — smaller player view · day drawers by time · Select for multi-delete'
 })
 
 const selectedTimeLabel = computed(() => {

@@ -27,14 +27,16 @@ through `/api/surfing/serve` or the basement PVC.
   once `dasmlab.org` is on CF.
 - PVC remains staging for drafts; published gallery should never stream via OCP.
 
-## Soft-hide (not hard drop)
+## Hard delete
 
-`DELETE /days/:id/media/:mediaId` sets `hidden: true` on the manifest row and
-**does not** delete PVC or R2 bytes. `GET /days` filters hidden items.
-Keeping the row also stops `/data/preload` from re-importing the same file on
-pod restart. Hard drop lands later in `dasmlab-cdn-mgr`.
+`DELETE /days/:id/media/:mediaId` removes the manifest row and purges bytes:
+PVC staging (if present), R2 draft key, R2 published/original key, and
+`object_key` when set. Link-only rows (external URL, no file) drop from the
+index only.
 
-`ListDays` reloads the manifest from disk so multi-replica pods see hides
+`POST …/unhide` remains for older soft-hidden rows; new deletes are permanent.
+
+`ListDays` reloads the manifest from disk so multi-replica pods see deletes
 written by siblings.
 
 ## Notes + kinds

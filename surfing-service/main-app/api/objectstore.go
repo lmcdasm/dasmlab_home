@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/url"
 	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -255,6 +256,32 @@ func deleteMediaObject(dayID, mediaID, ext string) {
 		if err := mediaObjectStore.Delete(ctx, key); err != nil {
 			log.Warnf("ObjectStore: delete %s failed: %v", key, err)
 		}
+	}
+}
+
+// purgeMediaBytes removes PVC staging and CDN draft/original for one media row.
+// Link-only items (external_url, no file) are a no-op for bytes.
+func purgeMediaBytes(dayID string, item MediaItem) {
+	if strings.TrimSpace(item.ExternalURL) != "" && strings.TrimSpace(item.Filename) == "" && item.ObjectKey == "" {
+		return
+	}
+	ext := filepath.Ext(item.Filename)
+	if ext == "" && item.ObjectKey != "" {
+		ext = filepath.Ext(item.ObjectKey)
+	}
+	removeMediaFile(item.ID, ext)
+	deleteMediaObject(dayID, item.ID, ext)
+	if !mediaObjectStore.Enabled() {
+		return
+	}
+	key := strings.TrimSpace(item.ObjectKey)
+	if key == "" {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	if err := mediaObjectStore.Delete(ctx, key); err != nil {
+		log.Warnf("ObjectStore: delete object_key %s failed: %v", key, err)
 	}
 }
 
