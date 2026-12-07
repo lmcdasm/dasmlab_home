@@ -71,16 +71,18 @@ func PresignMediaUpload(c *gin.Context) {
 	mediaID := uuid.NewString()
 	key := mediaDraftObjectKey(dayID, mediaID, ext)
 	item := MediaItem{
-		ID:        mediaID,
-		Filename:  filename,
-		MediaType: mediaType,
-		Kind:      strings.TrimSpace(req.Kind),
-		Caption:   strings.TrimSpace(req.Caption),
-		URL:       mediaObjectStore.PublicURL(key), // may 404 until PUT completes
-		CreatedAt: time.Now().UTC(),
-		Published: false,
-		Origin:    "r2-draft",
-		ObjectKey: key,
+		ID:                 mediaID,
+		Filename:           filename,
+		MediaType:          mediaType,
+		Kind:               strings.TrimSpace(req.Kind),
+		Caption:            strings.TrimSpace(req.Caption),
+		URL:                mediaObjectStore.PublicURL(key), // may 404 until PUT completes
+		CreatedAt:          time.Now().UTC(),
+		Published:          false,
+		Origin:             "r2-draft",
+		ObjectKey:          key,
+		NotesVisibility:    "public",
+		DownloadVisibility: "public",
 	}
 	if item.Kind == "" {
 		if mediaType == "video" {
@@ -166,12 +168,59 @@ func CompleteMediaUpload(c *gin.Context) {
 	}
 	item = day.Media[idx]
 	item.ObjectKey = key
-	item.Origin = "r2-draft"
-	item.Published = false
-	if pub := mediaObjectStore.PublicURL(key); pub != "" {
-		item.URL = pub
+	if item.NotesVisibility == "" {
+		item.NotesVisibility = "public"
 	}
+	if item.DownloadVisibility == "" {
+		item.DownloadVisibility = "public"
+	}
+
+	// Default: promote draft → public CDN original on complete (uploads are public).
+	if autoPublishEnabled() {
+		ext := normalizeExt(filepath.Ext(item.Filename))
+		ct := mimeFromExt(ext, item.MediaType)
+		storeMu.Unlock()
+		pubKey, publicURL, promErr := promoteDraftObject(dayID, mediaID, ext, ct)
+		storeMu.Lock()
+		day, idx, ok = findMediaLocked(dayID, mediaID)
+		if !ok || idx < 0 {
+			storeMu.Unlock()
+			c.JSON(http.StatusNotFound, gin.H{"error": "media not found after promote"})
+			return
+		}
+		item = day.Media[idx]
+		item.ObjectKey = key
+		if item.NotesVisibility == "" {
+			item.NotesVisibility = "public"
+		}
+		if item.DownloadVisibility == "" {
+			item.DownloadVisibility = "public"
+		}
+		if promErr != nil {
+			log.Warnf("CompleteMediaUpload: auto-publish promote failed day=%s media=%s: %v — leaving draft", dayID, mediaID, promErr)
+			item.Origin = "r2-draft"
+			item.Published = false
+			if pub := mediaObjectStore.PublicURL(key); pub != "" {
+				item.URL = pub
+			}
+		} else {
+			item.ObjectKey = pubKey
+			item.Origin = "r2"
+			item.Published = true
+			if publicURL != "" {
+				item.URL = publicURL
+			}
+		}
+	} else {
+		item.Origin = "r2-draft"
+		item.Published = false
+		if pub := mediaObjectStore.PublicURL(key); pub != "" {
+			item.URL = pub
+		}
+	}
+
 	day.Media[idx] = item
+	day.Published = dayPublished(day)
 	dayStore[dayID] = day
 	storeMu.Unlock()
 
@@ -181,9 +230,10 @@ func CompleteMediaUpload(c *gin.Context) {
 	}
 
 	c.JSON(http.StatusOK, gin.H{
-		"media": item,
-		"size":  size,
-		"ready": true,
+		"media":     item,
+		"size":      size,
+		"ready":     true,
+		"published": item.Published,
 	})
 }
 
