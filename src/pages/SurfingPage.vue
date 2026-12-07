@@ -417,7 +417,7 @@
                               size="sm"
                               color="negative"
                               icon="delete_outline"
-                              label="Remove"
+                              label="Delete"
                               @click="removeMedia(day, item)"
                             />
                           </div>
@@ -493,7 +493,16 @@
                               rel="noopener"
                             />
                             <q-btn flat dense size="sm" icon="open_in_new" label="CDN" @click="openOutbound(item)" />
-                            <q-btn flat dense size="sm" icon="visibility_off" @click="removeMedia(day, item)" />
+                            <q-btn
+                              v-if="canManageActiveSpace"
+                              flat
+                              dense
+                              size="sm"
+                              color="negative"
+                              icon="delete_outline"
+                              label="Delete"
+                              @click="removeMedia(day, item)"
+                            />
                             <q-btn
                               v-if="canManageActiveSpace && item.hidden"
                               flat
@@ -547,7 +556,17 @@
                       rel="noopener"
                     />
                     <q-btn flat dense round icon="edit_note" @click="openNotesEditor(day, item)" />
-                    <q-btn flat dense round icon="visibility_off" @click="removeMedia(day, item)" />
+                    <q-btn
+                      v-if="canManageActiveSpace"
+                      flat
+                      dense
+                      round
+                      color="negative"
+                      icon="delete_outline"
+                      @click="removeMedia(day, item)"
+                    >
+                      <q-tooltip>Delete permanently</q-tooltip>
+                    </q-btn>
                   </div>
                 </article>
               </div>
@@ -1798,17 +1817,23 @@ function audioCleanupTeaser() {
 }
 
 async function removeMedia(day, item) {
+  const where = item?.published
+    ? 'album index + CDN object'
+    : item?.origin === 'r2-draft' || item?.object_key
+      ? 'album index + CDN draft'
+      : 'album index + local draft storage'
   $q.dialog({
-    title: 'Remove from album?',
-    message: `${item.caption || item.filename} leaves this gallery. Bytes stay on your storage (soft-hide) until a hard purge lands.`,
+    title: 'Delete permanently?',
+    message: `${item.caption || item.filename} will be deleted from ${where}. This cannot be undone.`,
     cancel: true,
-    ok: { label: 'Remove', color: 'negative' }
+    ok: { label: 'Delete', color: 'negative' }
   }).onOk(async () => {
     try {
       await deleteMedia(day.id, item.id)
       await loadDays(day.id)
+      $q.notify({ type: 'positive', message: 'Deleted' })
     } catch (err) {
-      $q.notify({ type: 'negative', message: err?.response?.data?.error || 'Could not remove media' })
+      $q.notify({ type: 'negative', message: err?.response?.data?.error || 'Could not delete media' })
     }
   })
 }
@@ -1822,10 +1847,10 @@ async function removeMediaMany(day, items) {
     .join(', ')
   const more = list.length > 3 ? ` (+${list.length - 3} more)` : ''
   $q.dialog({
-    title: `Remove ${list.length} clip${list.length === 1 ? '' : 's'}?`,
-    message: `${sample}${more} — soft-hide only; storage bytes stay.`,
+    title: `Delete ${list.length} clip${list.length === 1 ? '' : 's'} permanently?`,
+    message: `${sample}${more} — removes from album and draft/CDN storage. This cannot be undone.`,
     cancel: true,
-    ok: { label: 'Remove', color: 'negative' }
+    ok: { label: 'Delete', color: 'negative' }
   }).onOk(async () => {
     try {
       for (const item of list) {
@@ -1834,10 +1859,10 @@ async function removeMediaMany(day, items) {
       await loadDays(day.id)
       $q.notify({
         type: 'positive',
-        message: `Removed ${list.length} clip${list.length === 1 ? '' : 's'} from album`
+        message: `Deleted ${list.length} clip${list.length === 1 ? '' : 's'}`
       })
     } catch (err) {
-      $q.notify({ type: 'negative', message: err?.response?.data?.error || 'Could not remove selection' })
+      $q.notify({ type: 'negative', message: err?.response?.data?.error || 'Could not delete selection' })
       await loadDays(day.id)
     }
   })

@@ -308,15 +308,18 @@ func DeleteMedia(c *gin.Context) {
 		return
 	}
 
-	// Soft-hide only: keep bytes on PVC/R2; hard drop comes later via cdn-mgr.
-	// Leaving the row (Hidden=true) also blocks preload from re-importing the file.
-	day.Media[found].Hidden = true
+	item := day.Media[found]
+	day.Media = append(day.Media[:found], day.Media[found+1:]...)
+	day.Published = dayPublished(day)
 	dayStore[dayID] = day
 	storeMu.Unlock()
 
+	// Hard delete: drop local draft bytes and CDN draft/original objects.
+	purgeMediaBytes(dayID, item)
+
 	if err := persistManifest(); err != nil {
 		log.Warnf("DeleteMedia: failed to persist manifest: %v", err)
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "could not persist hide"})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "could not persist delete"})
 		return
 	}
 

@@ -175,8 +175,15 @@
             <q-btn flat dense icon="open_in_new" @click="$emit('cdn', selected)">
               <q-tooltip>Open on CDN</q-tooltip>
             </q-btn>
-            <q-btn flat dense icon="visibility_off" @click="$emit('hide', selected)">
-              <q-tooltip>Hide from album</q-tooltip>
+            <q-btn
+              flat
+              dense
+              color="negative"
+              icon="delete_outline"
+              label="Delete"
+              @click="$emit('hide', selected)"
+            >
+              <q-tooltip>Delete permanently (album + draft/CDN bytes)</q-tooltip>
             </q-btn>
             <q-btn
               v-if="isAdmin && selected.hidden"
