@@ -128,6 +128,11 @@
                   <span v-if="row.durationLabel">· {{ row.durationLabel }}</span>
                   <span v-if="row.item.play_count">· {{ row.item.play_count }} plays</span>
                   <span>· {{ row.item.published ? 'CDN' : 'Draft' }}</span>
+                  <span
+                    v-if="transcodeLabel(row.item)"
+                    class="drawer-row__tc"
+                    :class="`drawer-row__tc--${transcodeTone(row.item)}`"
+                  >· {{ transcodeLabel(row.item) }}</span>
                 </div>
               </div>
               <q-icon
@@ -173,6 +178,10 @@
             <div class="stat">
               <span>CDN</span>
               <strong>{{ selected.published ? 'Yes' : 'Draft' }}</strong>
+            </div>
+            <div v-if="transcodeLabel(selected)" class="stat">
+              <span>Scale</span>
+              <strong :class="`stat-tc--${transcodeTone(selected)}`">{{ transcodeLabel(selected) }}</strong>
             </div>
           </div>
 
@@ -404,6 +413,20 @@ function formatDur(sec) {
   const m = Math.floor(s / 60)
   const r = s % 60
   return `${m}:${String(r).padStart(2, '0')}`
+}
+
+function transcodeTone(item) {
+  const st = String(item?.transcode_status || '').toLowerCase()
+  if (st === 'running' || st === 'pending' || st === 'failed') return st
+  return ''
+}
+
+function transcodeLabel(item) {
+  const st = String(item?.transcode_status || '').toLowerCase()
+  if (st === 'pending') return 'Queued'
+  if (st === 'running') return 'Scaling…'
+  if (st === 'failed') return 'Scale failed'
+  return ''
 }
 
 function compareClips(a, b, mode) {
@@ -721,6 +744,13 @@ defineExpose({ mode, selectedId, select, openBrowser })
   min-width: 0;
   flex: 1;
 }
+
+.drawer-row__tc--pending { color: #1e5a8c; font-weight: 700; }
+.drawer-row__tc--running { color: #0f8f7c; font-weight: 700; }
+.drawer-row__tc--failed { color: #a02828; font-weight: 700; }
+.stat-tc--pending { color: #1e5a8c; }
+.stat-tc--running { color: #0f8f7c; }
+.stat-tc--failed { color: #a02828; }
 
 .drawer-row__title {
   font-size: 0.84rem;
