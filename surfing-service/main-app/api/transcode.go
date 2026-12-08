@@ -56,10 +56,10 @@ func mediaJobKey(dayID, mediaID string) string {
 	return dayID + "/" + mediaID
 }
 
-// enqueueServerTranscode scales oversized CDN videos after upload (async).
-// Gallery keeps the camera original until derived lands, then switches URL and
-// deletes the multi-GB original from R2 (storage reclaim).
-// force=true bypasses SURFING_AUTO_TRANSCODE and the min-size gate (manual /transcode).
+// enqueueServerTranscode runs after a video lands on CDN: derive a gallery-sized
+// H.264 under derived/, point the album at it, then delete the fat original/draft
+// from R2. Applies to all videos (not only multi-GB / .MOV) when auto-transcode is on.
+// force=true bypasses SURFING_AUTO_TRANSCODE (manual /transcode + startup backfill).
 func enqueueServerTranscode(dayID, mediaID string, size int64, mediaType string) {
 	enqueueServerTranscodeOpts(dayID, mediaID, size, mediaType, false)
 }
@@ -74,21 +74,7 @@ func enqueueServerTranscodeOpts(dayID, mediaID string, size int64, mediaType str
 	if !strings.EqualFold(strings.TrimSpace(mediaType), "video") {
 		return
 	}
-	// Camera .MOV (often HEVC) plays black in Chrome — always derive H.264 even when small.
-	storeMu.RLock()
-	day, idx, ok := findMediaLocked(dayID, mediaID)
-	ext := ""
-	if ok && idx >= 0 {
-		ext = strings.ToLower(filepath.Ext(day.Media[idx].Filename))
-		if ext == "" {
-			ext = strings.ToLower(filepath.Ext(day.Media[idx].ObjectKey))
-		}
-	}
-	storeMu.RUnlock()
-	cameraMov := ext == ".mov" || ext == ".m4v"
-	if !force && !cameraMov && size > 0 && size < transcodeMinBytes {
-		return
-	}
+	_ = size // retained for call-site compatibility; every video is scaled when auto is on
 	if !ffmpegAvailable() {
 		log.Warnf("Transcode: ffmpeg not installed — cannot scale day=%s media=%s", dayID, mediaID)
 		return
@@ -326,7 +312,8 @@ func reclaimScaledOriginals() {
 	_ = persistManifest()
 }
 
-// resumePendingTranscodes re-arms jobs left pending/running after a pod restart.
+// resumePendingTranscodes re-arms in-flight jobs and backfills any video still
+// served from original/ or draft/ (not yet derived + reclaimed).
 func resumePendingTranscodes() {
 	if !mediaObjectStore.Enabled() || !ffmpegAvailable() {
 		return
@@ -338,14 +325,18 @@ func resumePendingTranscodes() {
 	var jobs []job
 	for dayID, day := range dayStore {
 		for _, m := range day.Media {
-			st := strings.ToLower(strings.TrimSpace(m.TranscodeStatus))
-			if st != "pending" && st != "running" {
-				continue
-			}
 			if !strings.EqualFold(m.MediaType, "video") {
 				continue
 			}
 			if strings.Contains(m.ObjectKey, "/derived/") || strings.Contains(m.URL, "/derived/") {
+				continue
+			}
+			st := strings.ToLower(strings.TrimSpace(m.TranscodeStatus))
+			onFatObject := strings.Contains(m.ObjectKey, "/original/") ||
+				strings.Contains(m.ObjectKey, "/draft/") ||
+				strings.Contains(m.URL, "/original/") ||
+				strings.Contains(m.URL, "/draft/")
+			if st != "pending" && st != "running" && st != "failed" && !onFatObject {
 				continue
 			}
 			jobs = append(jobs, job{dayID: dayID, mediaID: m.ID, mediaType: m.MediaType})
@@ -355,9 +346,8 @@ func resumePendingTranscodes() {
 	if len(jobs) == 0 {
 		return
 	}
-	log.Infof("Transcode: resuming %d job(s) after restart", len(jobs))
+	log.Infof("Transcode: queueing %d video(s) for scale-after / resume", len(jobs))
 	for _, j := range jobs {
-		// size=0 + force skips the min-size gate; download uses ObjectKey from manifest.
 		enqueueServerTranscodeOpts(j.dayID, j.mediaID, 0, j.mediaType, true)
 	}
 }

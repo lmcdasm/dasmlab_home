@@ -37,13 +37,13 @@ manual Publish.
 
 ## Server scale-after (large video)
 
-Multi-GB camera originals upload as-is (browser scale is skipped). After
-complete, surfing-service queues an async **ffmpeg** job when size ≥
-`SURFING_TRANSCODE_MIN_MB` (default 400): download original → encode ≤1280p
-H.264 → upload `…/derived/{id}.mp4` → point gallery `url`/`object_key` at
-derived → **delete** the multi-GB `original/` (and draft) object from R2 so
-storage stays lean. Download uses the derived MP4. Status:
-`transcode_status` = pending|running|done|failed. Manual:
+Videos upload to CDN first (browser may pre-scale mid-size clips; multi-GB
+camera files skip browser encode). After complete, surfing-service queues
+async **ffmpeg** for **every** video when `SURFING_AUTO_TRANSCODE=true`:
+download → encode ≤1280p H.264 → upload `…/derived/{id}.mp4` → point gallery
+at derived → **delete** `original/` (and draft) from R2. Download uses the
+derived MP4. Startup backfills any clip still on `original/`/`draft/`.
+Status: `transcode_status` = pending|running|done|failed. Manual:
 `POST /days/:id/media/:mediaId/transcode`.
 
 ## Hard delete
