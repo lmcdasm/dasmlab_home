@@ -244,6 +244,42 @@ func runServerTranscode(dayID, mediaID string) error {
 	return nil
 }
 
+// resumePendingTranscodes re-arms jobs left pending/running after a pod restart.
+func resumePendingTranscodes() {
+	if !mediaObjectStore.Enabled() || !ffmpegAvailable() {
+		return
+	}
+	storeMu.RLock()
+	type job struct {
+		dayID, mediaID, mediaType string
+	}
+	var jobs []job
+	for dayID, day := range dayStore {
+		for _, m := range day.Media {
+			st := strings.ToLower(strings.TrimSpace(m.TranscodeStatus))
+			if st != "pending" && st != "running" {
+				continue
+			}
+			if !strings.EqualFold(m.MediaType, "video") {
+				continue
+			}
+			if strings.Contains(m.ObjectKey, "/derived/") || strings.Contains(m.URL, "/derived/") {
+				continue
+			}
+			jobs = append(jobs, job{dayID: dayID, mediaID: m.ID, mediaType: m.MediaType})
+		}
+	}
+	storeMu.RUnlock()
+	if len(jobs) == 0 {
+		return
+	}
+	log.Infof("Transcode: resuming %d job(s) after restart", len(jobs))
+	for _, j := range jobs {
+		// size=0 + force skips the min-size gate; download uses ObjectKey from manifest.
+		enqueueServerTranscodeOpts(j.dayID, j.mediaID, 0, j.mediaType, true)
+	}
+}
+
 // TranscodeMedia runs (or re-queues) server-side scale for one clip.
 func TranscodeMedia(c *gin.Context) {
 	dayID := c.Param("id")
