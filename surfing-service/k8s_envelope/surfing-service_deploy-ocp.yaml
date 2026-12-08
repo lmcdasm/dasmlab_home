@@ -48,10 +48,10 @@ spec:
             # Set "false" to keep draft-first (manual Publish).
             - name: SURFING_AUTO_PUBLISH
               value: "true"
-            # After large video lands on CDN, ffmpeg writes derived/ (≤1280p) and swaps gallery URL.
+            # After ANY video lands on CDN: ffmpeg → derived/ (≤1280p), swap gallery URL, delete original/.
             - name: SURFING_AUTO_TRANSCODE
               value: "true"
-            # .MOV camera originals often need H.264 even when small (Chrome blacks out HEVC).
+            # Legacy gate (ignored when auto-transcode scales all videos). Kept for older images.
             - name: SURFING_TRANSCODE_MIN_MB
               value: "1"
             - name: SURFING_TRANSCODE_MAX_HEIGHT
