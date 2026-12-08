@@ -189,6 +189,8 @@ func Initialize() error {
 		dayCount(),
 		spaceCount(),
 	)
+	// Pod restarts drop in-flight ffmpeg workers; re-queue anything still pending/running.
+	resumePendingTranscodes()
 	return nil
 }
 
