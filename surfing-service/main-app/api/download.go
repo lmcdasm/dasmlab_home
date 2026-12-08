@@ -48,13 +48,13 @@ func DownloadMedia(c *gin.Context) {
 		return
 	}
 
-	// Prefer camera original when server transcode swapped gallery URL to derived/.
+	// After scale-after, gallery + download both use derived/ (camera original is reclaimed).
 	target := strings.TrimSpace(item.ExternalURL)
-	if target == "" && strings.TrimSpace(item.OriginalKey) != "" && mediaObjectStore.Enabled() {
-		target = mediaObjectStore.PublicURL(item.OriginalKey)
-	}
 	if target == "" {
 		target = strings.TrimSpace(item.URL)
+	}
+	if target == "" && strings.TrimSpace(item.ObjectKey) != "" && mediaObjectStore.Enabled() {
+		target = mediaObjectStore.PublicURL(item.ObjectKey)
 	}
 	if strings.HasPrefix(target, "http://") || strings.HasPrefix(target, "https://") {
 		c.Header("Content-Disposition", `attachment; filename="`+sanitizeFilename(item.Filename)+`"`)

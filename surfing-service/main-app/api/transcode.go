@@ -57,7 +57,8 @@ func mediaJobKey(dayID, mediaID string) string {
 }
 
 // enqueueServerTranscode scales oversized CDN videos after upload (async).
-// Gallery keeps playing the original until derived lands, then switches URL.
+// Gallery keeps the camera original until derived lands, then switches URL and
+// deletes the multi-GB original from R2 (storage reclaim).
 // force=true bypasses SURFING_AUTO_TRANSCODE and the min-size gate (manual /transcode).
 func enqueueServerTranscode(dayID, mediaID string, size int64, mediaType string) {
 	enqueueServerTranscodeOpts(dayID, mediaID, size, mediaType, false)
@@ -223,9 +224,9 @@ func runServerTranscode(dayID, mediaID string) error {
 		return fmt.Errorf("media disappeared during transcode")
 	}
 	m := day.Media[idx]
-	if m.OriginalKey == "" {
-		m.OriginalKey = srcKey
-	}
+	// Drop pointer to the camera original — bytes are deleted from R2 below.
+	dropKeys := uniqueNonEmpty(srcKey, m.OriginalKey, m.ObjectKey)
+	m.OriginalKey = ""
 	m.ObjectKey = derivedKey
 	m.URL = publicURL
 	m.Origin = "r2"
@@ -240,8 +241,89 @@ func runServerTranscode(dayID, mediaID string) error {
 	if err := persistManifest(); err != nil {
 		return err
 	}
-	log.Infof("Transcode: done day=%s media=%s derived=%s", dayID, mediaID, derivedKey)
+
+	// Reclaim R2: keep only derived/ for gallery + download.
+	for _, key := range dropKeys {
+		if key == "" || key == derivedKey || strings.Contains(key, "/derived/") {
+			continue
+		}
+		delCtx, delCancel := context.WithTimeout(context.Background(), 2*time.Minute)
+		if err := mediaObjectStore.Delete(delCtx, key); err != nil {
+			log.Warnf("Transcode: reclaim delete %s failed: %v", key, err)
+		} else {
+			log.Infof("Transcode: reclaimed R2 object %s", key)
+		}
+		delCancel()
+	}
+
+	log.Infof("Transcode: done day=%s media=%s derived=%s (original removed)", dayID, mediaID, derivedKey)
 	return nil
+}
+
+func uniqueNonEmpty(keys ...string) []string {
+	seen := map[string]struct{}{}
+	out := make([]string, 0, len(keys))
+	for _, k := range keys {
+		k = strings.TrimSpace(k)
+		if k == "" {
+			continue
+		}
+		if _, ok := seen[k]; ok {
+			continue
+		}
+		seen[k] = struct{}{}
+		out = append(out, k)
+	}
+	return out
+}
+
+// reclaimScaledOriginals deletes leftover camera originals when gallery already
+// points at derived/ (legacy rows that kept both objects).
+func reclaimScaledOriginals() {
+	if !mediaObjectStore.Enabled() {
+		return
+	}
+	storeMu.RLock()
+	type drop struct {
+		dayID, mediaID, key string
+	}
+	var drops []drop
+	for dayID, day := range dayStore {
+		for _, m := range day.Media {
+			if !strings.Contains(m.URL, "/derived/") && !strings.Contains(m.ObjectKey, "/derived/") {
+				continue
+			}
+			for _, key := range uniqueNonEmpty(m.OriginalKey) {
+				if strings.Contains(key, "/derived/") {
+					continue
+				}
+				drops = append(drops, drop{dayID: dayID, mediaID: m.ID, key: key})
+			}
+		}
+	}
+	storeMu.RUnlock()
+	if len(drops) == 0 {
+		return
+	}
+	log.Infof("Transcode: reclaiming %d leftover original object(s)", len(drops))
+	for _, d := range drops {
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+		err := mediaObjectStore.Delete(ctx, d.key)
+		cancel()
+		if err != nil {
+			log.Warnf("Transcode: reclaim %s failed: %v", d.key, err)
+			continue
+		}
+		storeMu.Lock()
+		day, idx, ok := findMediaLocked(d.dayID, d.mediaID)
+		if ok && idx >= 0 && day.Media[idx].OriginalKey == d.key {
+			day.Media[idx].OriginalKey = ""
+			dayStore[d.dayID] = day
+		}
+		storeMu.Unlock()
+		log.Infof("Transcode: reclaimed leftover original %s", d.key)
+	}
+	_ = persistManifest()
 }
 
 // resumePendingTranscodes re-arms jobs left pending/running after a pod restart.
