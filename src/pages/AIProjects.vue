@@ -33,18 +33,30 @@ import { useSeo } from 'src/composables/useSeo'
 
 useSeo({
   title: 'AI/ML projects',
-  description: 'Interview-Me, MCP tour, and AI platform experiments from Technologies DASMLAB Inc.',
+  description: 'ColPali injector, Interview-Me, MCP tour, and AI platform experiments from Technologies DASMLAB Inc.',
   path: '/projects/ai-ml'
 })
 
 const signals = ['GenAI product paths', 'MCP-native', 'ModelOps', 'Demo-safe UX']
 const metrics = [
-  { value: String(5), label: 'Spotlight stages' },
-  { value: '3', label: 'DASMLAB originals' },
+  { value: String(6), label: 'Spotlight stages' },
+  { value: '4', label: 'DASMLAB originals' },
   { value: 'Demo', label: 'Public try paths' }
 ]
 
 const projects = [
+  {
+    title: 'ColPali injector',
+    lane: 'AI/ML',
+    badge: 'Lab',
+    description: 'Go ColPali page retrieval with Docling, Granite, and Qdrant — published checks next to Docs2DB.',
+    problem: 'Text-only RAG misses figures, and a fused score is hard to share',
+    outcome: 'Hybrid lists + published wiring, corpus, and media checks',
+    techs: ['Go', 'ColPali', 'Docling', 'Granite', 'Qdrant', 'Docs2DB'],
+    accent: '#976eb0',
+    hubPath: '/projects/colpali-go-injector',
+    url: 'https://github.com/dasmlab/colpali-go-injector'
+  },
   {
     title: 'Interview-Me',
     lane: 'AI/ML',

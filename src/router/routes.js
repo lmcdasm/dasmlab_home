@@ -25,6 +25,7 @@ const routes = [
       { path: 'projects/frontend', component: FrontendProjects },
       { path: 'projects/backend', component: BackendProjects },
       { path: 'projects/ai-ml', component: AIProjects },
+      { path: 'projects/colpali-go-injector', component: () => import('pages/ColpaliInjectorPage.vue') },
       { path: 'projects/cloud', component: CloudProjects },
       { path: 'projects/infrastructure', component: InfraProjects },
       { path: 'projects/security', component: SecurityProjects },

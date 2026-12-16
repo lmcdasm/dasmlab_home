@@ -26,7 +26,7 @@
       <div class="stage__actions">
         <router-link v-if="hubPath" class="action action--primary" :to="hubPath">Behind the Design</router-link>
         <a v-if="liveUrl" class="action" :href="liveUrl" target="_blank" rel="noopener">Live</a>
-        <a v-if="url && !hubPath" class="action" :href="url" target="_blank" rel="noopener">Source</a>
+        <a v-if="url" class="action" :href="url" target="_blank" rel="noopener">Source</a>
       </div>
     </div>
   </article>

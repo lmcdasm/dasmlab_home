@@ -147,6 +147,27 @@ export const projectHubs = {
       }
     ]
   },
+  'colpali-go-injector': {
+    slug: 'colpali-go-injector',
+    title: 'ColPali injector',
+    lane: 'AI/ML',
+    summary: 'Go ColPali injector scored beside Docs2DB, with published wiring, corpus-v1, and media checks.',
+    answer:
+      'The injector renders a page, stores a ColPali multivector in Qdrant, chunks with Docling, embeds with Granite, and fuses visual, text, and dense lists. Published tables live on this hub and in the public repo.',
+    stack: ['Go', 'ColPali', 'Docling', 'Granite', 'Qdrant', 'Postgres'],
+    topics: ['gin'],
+    sourceUrl: 'https://github.com/dasmlab/colpali-go-injector',
+    architecture:
+      'One ColPali GPU process. Injector writes Qdrant MaxSim pages and Postgres chunks. Query path returns visual, text, dense, and RRF-fused lists.',
+    howWeBuilt:
+      '0.0.2 shipped Docling, GPU Granite, H.264 sampling, Quadlet on the lab VM, and a 30-page corpus beside Docs2DB. 0.0.3 is the Open RAG Bench measurement. 0.0.4 is a drop folder and a local search tool.',
+    faq: [
+      {
+        question: 'Does the hub invent benchmark scores?',
+        answer: 'No. It copies the README and docs/RESULTS.md. Open RAG Bench stays unpublished until that README has a table.'
+      }
+    ]
+  },
   'interview-me': {
     slug: 'interview-me',
     title: 'Interview-Me',
@@ -258,7 +279,7 @@ export const topicHubs = {
     summary: 'HTTP APIs for surfing, mock-me, and interview-me.',
     answer:
       'Gin handlers plus cookie sessions keep OIDC and demo middleware explicit: RequireAuth, AllowDemoRead, DenyDemoMutate.',
-    projects: ['surfing', 'mock-me', 'interview-me', 'cheapcloud', 'camera-scrape'],
+    projects: ['surfing', 'mock-me', 'interview-me', 'cheapcloud', 'camera-scrape', 'colpali-go-injector'],
     faq: []
   },
   oidc: {
