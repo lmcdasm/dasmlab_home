@@ -129,7 +129,11 @@ function draw() {
     .attr('fill', '#5a7386')
     .attr('font-size', 11)
     .attr('font-family', 'Outfit, sans-serif')
-    .text('Bar = p95 ms · white mark = p50 ms. Docs2DB latency was not recorded.')
+    .text(
+      rows.some((r) => r.id === 'docs2db' && r.p50 == null)
+        ? 'Bar = p95 ms · white mark = p50 ms. Docs2DB latency was not recorded.'
+        : 'Bar = p95 ms · white mark = p50 ms.'
+    )
 }
 
 onMounted(() => {

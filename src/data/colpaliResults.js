@@ -8,6 +8,8 @@ export const COLPALI_REPO = 'https://github.com/dasmlab/colpali-go-injector'
 export const COLPALI_RESULTS_MD = `${COLPALI_REPO}/blob/main/docs/RESULTS.md`
 export const COLPALI_PLANS_MD = `${COLPALI_REPO}/blob/main/PLANS.md`
 export const COLPALI_README = `${COLPALI_REPO}/blob/main/README.md`
+export const COLPALI_SPEED_MD = `${COLPALI_REPO}/blob/main/docs/SPEED.md`
+export const COLPALI_RELEASE_003 = `${COLPALI_REPO}/releases/tag/0.0.3`
 
 export const METRIC_KEYS = [
   { key: 'recall', label: 'Recall@5' },
@@ -23,9 +25,19 @@ export const RUN_COLORS = {
   docs2db: '#c47b2b'
 }
 
+export const RESULT_TABS = [
+  { name: 'overview', label: 'Overview' },
+  { name: 'wiring', label: 'Wiring' },
+  { name: 'corpus', label: 'Corpus v1' },
+  { name: 'media', label: 'Media' },
+  { name: 'open-rag', label: 'Open RAG' },
+  { name: 'next', label: 'Next' }
+]
+
 export const wiring = {
   id: 'wiring',
   title: 'Wiring check',
+  chip: '0.0.1 fixture',
   caption:
     'lab-notes.pdf, three pages, three questions, 2026-12-16. Each question uses words from one page. A hit counts when the document and the page match. Every labeled page was first. That shows the pipes connect. Dense is Granite 30M on the GPU. Docs2DB Granite ran on CPU.',
   rows: [
@@ -80,6 +92,7 @@ export const wiring = {
 export const corpus = {
   id: 'corpus',
   title: 'Corpus v1',
+  chip: '0.0.2',
   caption:
     'benchmarks/fixtures/corpus-v1/: six synthetic PDFs, 30 pages, 20 questions. Twelve questions ask about a sentence. Eight ask about a mark on a figure. lab-notes.pdf is not in this average. Docs2DB does not see the video clip. Injector Granite is on the GPU. Docs2DB Granite is on CPU.',
   notes: [
@@ -141,6 +154,7 @@ export const corpus = {
 export const media = {
   id: 'media',
   title: 'Media',
+  chip: 'Injector only',
   caption:
     'lab-clip.mp4 is three H.264 frames. The injector samples one frame a second, at most eight, and embeds each frame. Docling reads the words on the frame. Whisper base.en on CPU attaches each phrase to the frame it was spoken over. There is no separate audio embedding and no caption model. Docs2DB is not run on the clip.',
   rows: [
@@ -156,19 +170,88 @@ export const media = {
   note: 'The spoken question is not a visual question. The visual list did not put sample 2 first for it.'
 }
 
+function triple(recall, mrr, ndcg) {
+  return { recall, mrr, ndcg }
+}
+
+function openRagSource(source, questions, visual, text, dense, fused, docs2db) {
+  return { source, questions, visual, text, dense, fused, docs2db }
+}
+
+function openRagChartRows(allSource) {
+  return [
+    { id: 'visual', name: 'Injector visual', ...allSource.visual },
+    { id: 'text', name: 'Injector text', ...allSource.text },
+    { id: 'dense', name: 'Injector dense', ...allSource.dense },
+    { id: 'fused', name: 'Injector fused', ...allSource.fused },
+    { id: 'docs2db', name: 'Docs2DB', ...allSource.docs2db }
+  ]
+}
+
+const openRagDocumentSources = [
+  openRagSource('all', 302, triple(0.99, 0.985, 0.986), triple(0.255, 0.255, 0.255), triple(0.967, 0.929, 0.937), triple(1, 0.99, 0.993), triple(0.997, 0.997, 0.997)),
+  openRagSource('text', 186, triple(0.984, 0.978, 0.98), triple(0.355, 0.355, 0.355), triple(0.968, 0.924, 0.934), triple(1, 0.987, 0.99), triple(0.995, 0.995, 0.995)),
+  openRagSource('text-image', 75, triple(1, 0.991, 0.993), triple(0.067, 0.067, 0.067), triple(0.947, 0.903, 0.911), triple(1, 0.993, 0.995), triple(1, 1, 1)),
+  openRagSource('text-table', 15, triple(1, 1, 1), triple(0.067, 0.067, 0.067), triple(1, 1, 1), triple(1, 1, 1), triple(1, 1, 1)),
+  openRagSource('text-table-image', 26, triple(1, 1, 1), triple(0.192, 0.192, 0.192), triple(1, 1, 1), triple(1, 1, 1), triple(1, 1, 1))
+]
+
+const openRagPageSources = [
+  openRagSource('all', 293, triple(0.772, 0.676, 0.668), triple(0.176, 0.181, 0.169), triple(0.725, 0.622, 0.614), triple(0.821, 0.734, 0.723), triple(0.83, 0.703, 0.716)),
+  openRagSource('text', 177, triple(0.84, 0.718, 0.73), triple(0.262, 0.266, 0.251), triple(0.822, 0.67, 0.689), triple(0.906, 0.795, 0.806), triple(0.908, 0.768, 0.794)),
+  openRagSource('text-image', 75, triple(0.663, 0.579, 0.554), triple(0.036, 0.033, 0.032), triple(0.584, 0.545, 0.502), triple(0.694, 0.615, 0.589), triple(0.716, 0.61, 0.606)),
+  openRagSource('text-table', 15, triple(0.833, 0.742, 0.747), triple(0.067, 0.067, 0.067), triple(0.6, 0.526, 0.526), triple(0.9, 0.712, 0.746), triple(0.867, 0.583, 0.647)),
+  openRagSource('text-table-image', 26, triple(0.582, 0.632, 0.523), triple(0.064, 0.096, 0.067), triple(0.544, 0.576, 0.476), triple(0.566, 0.678, 0.528), triple(0.603, 0.601, 0.539))
+]
+
 export const openRag = {
   id: 'open-rag',
   title: 'Open RAG Bench',
-  status: 'Stage A ingest in progress',
+  chip: '0.0.3 Stage A',
+  status: 'Published 2026-12-17',
   caption:
-    'Open RAG Bench is running and has no table yet. A score stays off this page until the injector README has one.',
-  facts: [
-    'Dataset: vectara/open_ragbench — 1,000 arXiv papers and 3,045 questions.',
-    'A label is a paper and a section, not a page. The published table will have two scores, paper and page, and will say how many questions the page score dropped.',
-    'Columns stay visual, text, dense, and fused, plus Docs2DB. Rows split by how the question was written: text, figure, table, or both.',
-    'Devices stay named: injector Granite on the GPU, Docs2DB Granite on CPU.',
-    'Stage A is 40 golden papers and 40 hard negatives. Stage B is the full 1,000 papers. The page will say which stage the table is.'
-  ]
+    'vectara/open_ragbench Stage A: 40 golden papers, 40 hard negatives, 80 PDFs in the index, scored 2026-12-17. Three hundred two questions cite the golden papers. A label is a paper and a section. Injector dense is Granite 30M on the GPU. Docs2DB is Granite 30M on CPU. Each cell is Recall@5 / MRR / nDCG@5. The other 920 papers in the full set are not in this index.',
+  document: {
+    title: 'Document score',
+    caption:
+      'A hit counts when the paper matches. Pages of one paper collapse to one hit at the highest score. All 302 questions are in this table. The 40 hard negatives are in the index.',
+    sources: openRagDocumentSources,
+    chartRows: openRagChartRows(openRagDocumentSources[0])
+  },
+  page: {
+    title: 'Page score',
+    caption:
+      'A hit counts when the paper and the crosswalk page both match. Nine questions have no page. All nine are text. They remain in the document table. This table has 293 questions.',
+    sources: openRagPageSources,
+    chartRows: openRagChartRows(openRagPageSources[0])
+  },
+  latency: {
+    caption: 'Injector query latency on this index.',
+    rows: [
+      { id: 'visual', name: 'Injector visual', p50: 926, p95: 1157 },
+      { id: 'text', name: 'Injector text', p50: 1107, p95: 1212 },
+      { id: 'dense', name: 'Injector dense', p50: 52, p95: 62 },
+      { id: 'fused', name: 'Injector fused', p50: 2092, p95: 2366 },
+      { id: 'docs2db', name: 'Docs2DB', p50: null, p95: null }
+    ],
+    notes: [
+      'The Docs2DB run that wrote the hit file took 6238 seconds from the resumed conversion through load.',
+      'Embedding the 80 papers on CPU took 4086 seconds. Loading them took 26 seconds.'
+    ]
+  },
+  stageB: {
+    id: 'open-rag-b',
+    title: '0.0.3-B',
+    status: 'Full index ingest in progress',
+    caption:
+      '0.0.3-B is the measurement of all 1,000 papers. It is not 0.0.4. A score stays off this page until the injector README has a full-set table.',
+    facts: [
+      'The full index is 400 golden papers and 600 hard negatives. The benchmark runs over all 3,045 questions.',
+      'New hit files will be open-rag-full-injector.jsonl and open-rag-full-docs2db.jsonl.',
+      'The drop folder, live index, and search tool stay parked until this ingest finishes — one ColPali process is still running.',
+      'corpus-v1 stays untouched. The crosswalk threshold stays frozen.'
+    ]
+  }
 }
 
 export const nextWork = {
@@ -178,20 +261,28 @@ export const nextWork = {
     'A folder you drop media into, searchable while ingest is still going, and a search tool a client loads beside the MCP server for RHEL. It is not running. This page can mention it as next work. It cannot show a result for it.'
 }
 
+export const speedNote = {
+  id: 'speed',
+  title: 'Why ingest is slow',
+  caption:
+    'Querying is already quick. Ingest is the slow part. On Open RAG papers a finished file lands at about 0.1 to 0.3 embedded pages per second. The free half of the 6 GiB card does not make a single call faster. Overlap, batching, a text-layer Docling path, and safer retries would. Those changes are not in the running ingest.',
+  linkLabel: 'SPEED.md'
+}
+
 export const faq = [
   {
     question: 'Does this page say one system retrieves better?',
     answer:
-      'No. The three checks stay apart. Wiring shows the pipes connect. Corpus v1 is a synthetic set where a wrong page is possible. Media is injector-only. None of them is a general retrieval ranking.'
+      'No. The checks stay apart. Wiring shows the pipes connect. Corpus v1 is a synthetic set where a wrong page is possible. Media is injector-only. Open RAG Stage A is one published index size. None of them is a general retrieval ranking.'
   },
   {
     question: 'Where do the numbers come from?',
     answer:
-      'They are copied from the public README and docs/RESULTS.md in dasmlab/colpali-go-injector. This page does not invent a score.'
+      'They are copied from the public README and docs/RESULTS.md in dasmlab/colpali-go-injector, including the 0.0.3 release. This page does not invent a score.'
   },
   {
-    question: 'When will Open RAG Bench appear?',
+    question: 'What about the full 1,000-paper Open RAG set?',
     answer:
-      'When the injector README prints that table. Until then this page shows that the run is in progress and lists the dataset facts only.'
+      'That is 0.0.3-B. It is running and has no published table yet. When the injector README prints the full-set scores, this hub will copy them.'
   }
 ]

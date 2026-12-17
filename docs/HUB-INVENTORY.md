@@ -23,7 +23,7 @@ Never list `dev-*` or `*.apps.2026-prod-1…` on visitor CTAs.
 | `surfing` | Surfing CDN | Frontend / Backend | /surfing | private + future CE notes | Live |
 | `mock-me` | Mock-Me | Cloud / Frontend | mock-me.dasmlab.org/demo | open-core/mock-me-ce (planned GH) | Live |
 | `interview-me` | Interview-Me | AI / Frontend | interview-me.dasmlab.org/demo | open-core/interview-me-ce (planned GH) | Live |
-| `colpali-go-injector` | ColPali injector | AI / ML | hub + published benches | github.com/dasmlab/colpali-go-injector | Live |
+| `colpali-go-injector` | ColPali injector | AI / ML | hub + 0.0.3 Stage A | github.com/dasmlab/colpali-go-injector | Live |
 | `cheapcloud` | CheapCloud | Cloud | hub only (operator auth) | open-core/cheapcloud-ce (planned GH) | Live |
 | `camera-scrape` | Live Cams | Infra / Frontend / Backend | camera-scrape.dasmlab.org | open-core/camera-scrape-ce (planned GH) | Live |
 
