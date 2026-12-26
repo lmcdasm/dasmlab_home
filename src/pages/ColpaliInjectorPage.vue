@@ -7,12 +7,12 @@
       :faq="faq"
     >
       <p class="hub-summary">
-        Go injector for ColPali page retrieval, scored next to Red Hat Docs2DB. Numbers on this page are copied from the public README and RESULTS brief, including the 0.0.3 Stage A tables.
+        Go injector for ColPali page retrieval, scored next to Red Hat Docs2DB. Numbers on this page are copied from the public README and RESULTS brief, including the 0.0.3 Stage A and 0.0.3-b full-set tables.
       </p>
 
       <div class="hub-ctas">
         <q-btn color="primary" unelevated no-caps label="Source" :href="COLPALI_REPO" target="_blank" rel="noopener" />
-        <q-btn outline color="primary" no-caps label="0.0.3 release" :href="COLPALI_RELEASE_003" target="_blank" rel="noopener" />
+        <q-btn outline color="primary" no-caps label="0.0.3-b release" :href="COLPALI_RELEASE_003B" target="_blank" rel="noopener" />
         <q-btn outline color="primary" no-caps label="RESULTS.md" :href="COLPALI_RESULTS_MD" target="_blank" rel="noopener" />
         <q-btn outline color="primary" no-caps label="PLANS.md" :href="COLPALI_PLANS_MD" target="_blank" rel="noopener" />
         <q-btn flat no-caps to="/projects/ai-ml" label="AI/ML lane" />
@@ -49,8 +49,8 @@
             </p>
             <ColpaliArch />
             <ul class="note-list">
-              <li>Wiring, Corpus v1, Media, and Open RAG Stage A are separate published checks.</li>
-              <li>0.0.3 Stage A is live. 0.0.3-B (full 1,000 papers) is still ingesting and has no table yet.</li>
+              <li>Wiring, Corpus v1, Media, and Open RAG Bench are separate published checks.</li>
+              <li>Open RAG has two published index sizes: Stage A (80 papers, 0.0.3) and the full set (1,000 papers, 0.0.3-b).</li>
               <li>0.0.4 remains next work: drop folder, live index, and a local search tool.</li>
             </ul>
           </q-tab-panel>
@@ -98,59 +98,58 @@
           <q-tab-panel name="open-rag" class="results-panel">
             <div class="block-head">
               <h2 class="hub-h2">{{ openRag.title }}</h2>
-              <span class="chip">{{ openRag.chip }}</span>
+              <span class="chip">{{ stage.chip }}</span>
             </div>
-            <p class="hub-body">{{ openRag.caption }}</p>
-            <p class="hub-body status-line">{{ openRag.status }}</p>
 
-            <q-btn-toggle
-              v-model="openRagView"
-              class="score-toggle"
-              toggle-color="primary"
-              unelevated
-              no-caps
-              :options="[
-                { label: 'Document score', value: 'document' },
-                { label: 'Page score', value: 'page' }
-              ]"
+            <div class="toggle-row">
+              <q-btn-toggle
+                v-model="openRagStage"
+                class="score-toggle"
+                toggle-color="primary"
+                unelevated
+                no-caps
+                :options="openRag.stages.map((s) => ({ label: s.label, value: s.id }))"
+              />
+              <q-btn-toggle
+                v-model="openRagView"
+                class="score-toggle"
+                toggle-color="primary"
+                unelevated
+                no-caps
+                :options="[
+                  { label: 'Document score', value: 'document' },
+                  { label: 'Page score', value: 'page' }
+                ]"
+              />
+            </div>
+
+            <p class="hub-body">{{ stage.caption }}</p>
+            <p class="hub-body status-line">
+              {{ stage.status }} ·
+              <a :href="stage.releaseUrl" target="_blank" rel="noopener">release notes</a>
+            </p>
+
+            <h3 class="hub-h3">{{ openRagView === 'document' ? 'Document score' : 'Page score' }}</h3>
+            <p class="hub-body">{{ scoreBlock.caption }}</p>
+            <ColpaliMetricChart
+              :key="`${stage.id}-${openRagView}`"
+              :rows="scoreBlock.chartRows"
+              :title="`Open RAG ${stage.label} ${openRagView} score (all)`"
             />
-
-            <template v-if="openRagView === 'document'">
-              <h3 class="hub-h3">{{ openRag.document.title }}</h3>
-              <p class="hub-body">{{ openRag.document.caption }}</p>
-              <ColpaliMetricChart :rows="openRag.document.chartRows" title="Open RAG Stage A document score (all)" />
-              <OpenRagTable :sources="openRag.document.sources" />
-            </template>
-            <template v-else>
-              <h3 class="hub-h3">{{ openRag.page.title }}</h3>
-              <p class="hub-body">{{ openRag.page.caption }}</p>
-              <ColpaliMetricChart :rows="openRag.page.chartRows" title="Open RAG Stage A page score (all)" />
-              <OpenRagTable :sources="openRag.page.sources" />
-            </template>
+            <OpenRagTable :sources="scoreBlock.sources" />
 
             <h3 class="hub-h3">Query latency</h3>
-            <p class="hub-body">{{ openRag.latency.caption }}</p>
-            <ColpaliLatencyChart :rows="openRag.latency.rows" />
+            <p class="hub-body">{{ stage.latency.caption }}</p>
+            <ColpaliLatencyChart :key="`${stage.id}-latency`" :rows="stage.latency.rows" />
             <ul class="note-list">
               <li
-                v-for="row in openRag.latency.rows.filter((r) => r.p50 != null)"
+                v-for="row in stage.latency.rows.filter((r) => r.p50 != null)"
                 :key="row.id"
               >
                 {{ row.name }}: p50 {{ row.p50 }} ms / p95 {{ row.p95 }} ms
               </li>
-              <li v-for="n in openRag.latency.notes" :key="n">{{ n }}</li>
+              <li v-for="n in stage.latency.notes" :key="n">{{ n }}</li>
             </ul>
-
-            <section class="wait-panel">
-              <div class="block-head">
-                <h3 class="hub-h3">{{ openRag.stageB.title }}</h3>
-                <span class="chip chip--wait">{{ openRag.stageB.status }}</span>
-              </div>
-              <p class="hub-body">{{ openRag.stageB.caption }}</p>
-              <ul class="note-list">
-                <li v-for="f in openRag.stageB.facts" :key="f">{{ f }}</li>
-              </ul>
-            </section>
           </q-tab-panel>
 
           <q-tab-panel name="next" class="results-panel">
@@ -182,7 +181,7 @@
 </template>
 
 <script setup>
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import AnswerFirstArticle from 'src/components/AnswerFirstArticle.vue'
 import ColpaliArch from 'src/components/ColpaliArch.vue'
 import ColpaliMetricChart from 'src/components/ColpaliMetricChart.vue'
@@ -191,7 +190,7 @@ import MetricTable from 'src/components/ColpaliMetricTable.vue'
 import OpenRagTable from 'src/components/ColpaliOpenRagTable.vue'
 import {
   COLPALI_PLANS_MD,
-  COLPALI_RELEASE_003,
+  COLPALI_RELEASE_003B,
   COLPALI_REPO,
   COLPALI_RESULTS_MD,
   COLPALI_SPEED_MD,
@@ -209,14 +208,17 @@ import { useSeo } from 'src/composables/useSeo'
 
 const activeTab = ref('overview')
 const openRagView = ref('document')
+const openRagStage = ref('full')
+const stage = computed(() => openRag.stages.find((s) => s.id === openRagStage.value))
+const scoreBlock = computed(() => stage.value[openRagView.value])
 
 const answer =
-  'The ColPali injector ranks PDF pages with a picture embedding, English full-text, and a Granite vector, then fuses those lists. Published checks are a three-page wiring fixture, a 30-page synthetic corpus next to Docs2DB, a short H.264 clip, and Open RAG Bench Stage A (0.0.3). The full 1,000-paper Stage B run has no published score yet.'
+  'The ColPali injector ranks PDF pages with a picture embedding, English full-text, and a Granite vector, then fuses those lists. Published checks are a three-page wiring fixture, a 30-page synthetic corpus next to Docs2DB, a short H.264 clip, and Open RAG Bench at two sizes: Stage A with 80 papers (0.0.3) and the full 1,000-paper set with 3,045 questions (0.0.3-b).'
 
 useSeo({
   title: 'ColPali injector',
   description:
-    'ColPali + Docling + Granite hybrid retrieval, with published wiring, corpus-v1, media, and Open RAG Bench Stage A scores beside Docs2DB.',
+    'ColPali + Docling + Granite hybrid retrieval, with published wiring, corpus-v1, media, and full 1,000-paper Open RAG Bench scores beside Docs2DB.',
   path: '/projects/colpali-go-injector',
   type: 'article',
   faq,
@@ -301,10 +303,6 @@ useSeo({
   background: rgba(31, 111, 98, 0.12);
   color: #1f6f62;
 }
-.chip--wait {
-  background: rgba(196, 123, 43, 0.16);
-  color: #8a5418;
-}
 .note-list {
   margin: 0.75rem 0 0;
   padding-left: 1.1rem;
@@ -329,17 +327,15 @@ useSeo({
   color: #3d5263;
   margin-top: 0.2rem;
 }
-.score-toggle {
+.toggle-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
   margin: 0.25rem 0 0.75rem;
+}
+.score-toggle {
   border: 1px solid rgba(31, 111, 98, 0.22);
   border-radius: 10px;
   overflow: hidden;
-}
-.wait-panel {
-  margin-top: 1.1rem;
-  padding: 0.85rem;
-  border: 1px dashed rgba(196, 123, 43, 0.45);
-  border-radius: 12px;
-  background: rgba(255, 250, 242, 0.7);
 }
 </style>
