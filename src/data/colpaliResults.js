@@ -10,6 +10,7 @@ export const COLPALI_PLANS_MD = `${COLPALI_REPO}/blob/main/PLANS.md`
 export const COLPALI_README = `${COLPALI_REPO}/blob/main/README.md`
 export const COLPALI_SPEED_MD = `${COLPALI_REPO}/blob/main/docs/SPEED.md`
 export const COLPALI_RELEASE_003 = `${COLPALI_REPO}/releases/tag/0.0.3`
+export const COLPALI_RELEASE_003B = `${COLPALI_REPO}/releases/tag/0.0.3-b`
 
 export const METRIC_KEYS = [
   { key: 'recall', label: 'Recall@5' },
@@ -188,7 +189,7 @@ function openRagChartRows(allSource) {
   ]
 }
 
-const openRagDocumentSources = [
+const stageADocumentSources = [
   openRagSource('all', 302, triple(0.99, 0.985, 0.986), triple(0.255, 0.255, 0.255), triple(0.967, 0.929, 0.937), triple(1, 0.99, 0.993), triple(0.997, 0.997, 0.997)),
   openRagSource('text', 186, triple(0.984, 0.978, 0.98), triple(0.355, 0.355, 0.355), triple(0.968, 0.924, 0.934), triple(1, 0.987, 0.99), triple(0.995, 0.995, 0.995)),
   openRagSource('text-image', 75, triple(1, 0.991, 0.993), triple(0.067, 0.067, 0.067), triple(0.947, 0.903, 0.911), triple(1, 0.993, 0.995), triple(1, 1, 1)),
@@ -196,7 +197,7 @@ const openRagDocumentSources = [
   openRagSource('text-table-image', 26, triple(1, 1, 1), triple(0.192, 0.192, 0.192), triple(1, 1, 1), triple(1, 1, 1), triple(1, 1, 1))
 ]
 
-const openRagPageSources = [
+const stageAPageSources = [
   openRagSource('all', 293, triple(0.772, 0.676, 0.668), triple(0.176, 0.181, 0.169), triple(0.725, 0.622, 0.614), triple(0.821, 0.734, 0.723), triple(0.83, 0.703, 0.716)),
   openRagSource('text', 177, triple(0.84, 0.718, 0.73), triple(0.262, 0.266, 0.251), triple(0.822, 0.67, 0.689), triple(0.906, 0.795, 0.806), triple(0.908, 0.768, 0.794)),
   openRagSource('text-image', 75, triple(0.663, 0.579, 0.554), triple(0.036, 0.033, 0.032), triple(0.584, 0.545, 0.502), triple(0.694, 0.615, 0.589), triple(0.716, 0.61, 0.606)),
@@ -204,54 +205,98 @@ const openRagPageSources = [
   openRagSource('text-table-image', 26, triple(0.582, 0.632, 0.523), triple(0.064, 0.096, 0.067), triple(0.544, 0.576, 0.476), triple(0.566, 0.678, 0.528), triple(0.603, 0.601, 0.539))
 ]
 
+const fullDocumentSources = [
+  openRagSource('all', 3045, triple(0.98, 0.949, 0.956), triple(0.285, 0.283, 0.284), triple(0.852, 0.761, 0.781), triple(0.987, 0.957, 0.964), triple(0.989, 0.966, 0.972)),
+  openRagSource('text', 1914, triple(0.978, 0.946, 0.954), triple(0.366, 0.363, 0.363), triple(0.865, 0.776, 0.796), triple(0.99, 0.959, 0.966), triple(0.987, 0.968, 0.973)),
+  openRagSource('text-image', 763, triple(0.98, 0.945, 0.953), triple(0.165, 0.163, 0.164), triple(0.813, 0.72, 0.74), triple(0.976, 0.95, 0.956), triple(0.995, 0.96, 0.969)),
+  openRagSource('text-table', 148, triple(0.986, 0.984, 0.984), triple(0.101, 0.101, 0.101), triple(0.872, 0.8, 0.815), triple(0.993, 0.976, 0.98), triple(0.993, 0.983, 0.986)),
+  openRagSource('text-table-image', 220, triple(0.986, 0.969, 0.973), triple(0.127, 0.127, 0.127), triple(0.859, 0.751, 0.776), triple(0.991, 0.958, 0.966), triple(0.982, 0.956, 0.963))
+]
+
+const fullPageSources = [
+  openRagSource('all', 2870, triple(0.727, 0.638, 0.624), triple(0.202, 0.209, 0.198), triple(0.608, 0.528, 0.517), triple(0.776, 0.698, 0.681), triple(0.816, 0.719, 0.719)),
+  openRagSource('text', 1780, triple(0.789, 0.683, 0.682), triple(0.29, 0.293, 0.282), triple(0.675, 0.576, 0.575), triple(0.849, 0.75, 0.749), triple(0.877, 0.784, 0.79)),
+  openRagSource('text-image', 733, triple(0.608, 0.545, 0.513), triple(0.063, 0.076, 0.064), triple(0.499, 0.445, 0.416), triple(0.653, 0.61, 0.567), triple(0.722, 0.616, 0.607)),
+  openRagSource('text-table', 141, triple(0.727, 0.632, 0.622), triple(0.059, 0.071, 0.061), triple(0.53, 0.477, 0.461), triple(0.741, 0.661, 0.645), triple(0.799, 0.647, 0.661)),
+  openRagSource('text-table-image', 216, triple(0.618, 0.58, 0.525), triple(0.047, 0.058, 0.048), triple(0.475, 0.454, 0.411), triple(0.619, 0.595, 0.538), triple(0.638, 0.576, 0.544))
+]
+
 export const openRag = {
   id: 'open-rag',
   title: 'Open RAG Bench',
-  chip: '0.0.3 Stage A',
-  status: 'Published 2026-12-17',
-  caption:
-    'vectara/open_ragbench Stage A: 40 golden papers, 40 hard negatives, 80 PDFs in the index, scored 2026-12-17. Three hundred two questions cite the golden papers. A label is a paper and a section. Injector dense is Granite 30M on the GPU. Docs2DB is Granite 30M on CPU. Each cell is Recall@5 / MRR / nDCG@5. The other 920 papers in the full set are not in this index.',
-  document: {
-    title: 'Document score',
-    caption:
-      'A hit counts when the paper matches. Pages of one paper collapse to one hit at the highest score. All 302 questions are in this table. The 40 hard negatives are in the index.',
-    sources: openRagDocumentSources,
-    chartRows: openRagChartRows(openRagDocumentSources[0])
-  },
-  page: {
-    title: 'Page score',
-    caption:
-      'A hit counts when the paper and the crosswalk page both match. Nine questions have no page. All nine are text. They remain in the document table. This table has 293 questions.',
-    sources: openRagPageSources,
-    chartRows: openRagChartRows(openRagPageSources[0])
-  },
-  latency: {
-    caption: 'Injector query latency on this index.',
-    rows: [
-      { id: 'visual', name: 'Injector visual', p50: 926, p95: 1157 },
-      { id: 'text', name: 'Injector text', p50: 1107, p95: 1212 },
-      { id: 'dense', name: 'Injector dense', p50: 52, p95: 62 },
-      { id: 'fused', name: 'Injector fused', p50: 2092, p95: 2366 },
-      { id: 'docs2db', name: 'Docs2DB', p50: null, p95: null }
-    ],
-    notes: [
-      'The Docs2DB run that wrote the hit file took 6238 seconds from the resumed conversion through load.',
-      'Embedding the 80 papers on CPU took 4086 seconds. Loading them took 26 seconds.'
-    ]
-  },
-  stageB: {
-    id: 'open-rag-b',
-    title: '0.0.3-B',
-    status: 'Full index ingest in progress',
-    caption:
-      '0.0.3-B is the measurement of all 1,000 papers. It is not 0.0.4. A score stays off this page until the injector README has a full-set table.',
-    facts: [
-      'The full index is 400 golden papers and 600 hard negatives. The benchmark runs over all 3,045 questions.',
-      'New hit files will be open-rag-full-injector.jsonl and open-rag-full-docs2db.jsonl.',
-      'The drop folder, live index, and search tool stay parked until this ingest finishes — one ColPali process is still running.',
-      'corpus-v1 stays untouched. The crosswalk threshold stays frozen.'
-    ]
-  }
+  stages: [
+    {
+      id: 'full',
+      label: 'Full set (0.0.3-b)',
+      chip: '0.0.3-b full set',
+      status: 'Published 2026-12-24',
+      releaseUrl: COLPALI_RELEASE_003B,
+      caption:
+        'vectara/open_ragbench full set: 400 golden papers, 600 hard negatives, 1,000 PDFs in the index, scored 2026-12-24. Three thousand forty-five questions cite the golden papers. A label is a paper and a section. Injector dense is Granite 30M on the GPU. Docs2DB is Granite 30M on CPU. Each stored list is the first 10 hits.',
+      document: {
+        caption:
+          'A hit counts when the paper matches. Pages of one paper collapse to one hit at the highest score. All 3,045 questions are in this table. The 600 hard negatives are in the index.',
+        sources: fullDocumentSources,
+        chartRows: openRagChartRows(fullDocumentSources[0])
+      },
+      page: {
+        caption:
+          'A hit counts when the paper and the crosswalk page both match. One hundred seventy-five questions have no page: 134 text, 30 text-image, 7 text-table, and 4 text-table-image. They remain in the document table. This table has 2,870 questions.',
+        sources: fullPageSources,
+        chartRows: openRagChartRows(fullPageSources[0])
+      },
+      latency: {
+        caption: 'Injector query latency on the 1,000-paper index.',
+        rows: [
+          { id: 'visual', name: 'Injector visual', p50: 5251, p95: 6812 },
+          { id: 'text', name: 'Injector text', p50: 6210, p95: 6606 },
+          { id: 'dense', name: 'Injector dense', p50: 306, p95: 351 },
+          { id: 'fused', name: 'Injector fused', p50: 11747, p95: 13459 },
+          { id: 'docs2db', name: 'Docs2DB', p50: null, p95: null }
+        ],
+        notes: [
+          'The resumed Stage B sweep embedded 11,193 pages in 90,286 seconds, 0.124 pages per second. Skipped pages are not in that rate. Stage A landed at 0.1 to 0.3 pages per second.',
+          'Twenty papers kept their visual pages and failed the text pass.',
+          'The Docs2DB resume skipped the 1,000 conversions already stored, chunked them in 192 seconds, and embedded them on CPU in 17,440 seconds. The run from that resume through load took 17,731 seconds.'
+        ]
+      }
+    },
+    {
+      id: 'stage-a',
+      label: 'Stage A (0.0.3)',
+      chip: '0.0.3 Stage A',
+      status: 'Published 2026-12-17',
+      releaseUrl: COLPALI_RELEASE_003,
+      caption:
+        'vectara/open_ragbench Stage A: 40 golden papers, 40 hard negatives, 80 PDFs in the index, scored 2026-12-17. Three hundred two questions cite the golden papers. A label is a paper and a section. Injector dense is Granite 30M on the GPU. Docs2DB is Granite 30M on CPU. The Stage A hit files are unchanged by the full-set run.',
+      document: {
+        caption:
+          'A hit counts when the paper matches. Pages of one paper collapse to one hit at the highest score. All 302 questions are in this table. The 40 hard negatives are in the index.',
+        sources: stageADocumentSources,
+        chartRows: openRagChartRows(stageADocumentSources[0])
+      },
+      page: {
+        caption:
+          'A hit counts when the paper and the crosswalk page both match. Nine questions have no page. All nine are text. They remain in the document table. This table has 293 questions.',
+        sources: stageAPageSources,
+        chartRows: openRagChartRows(stageAPageSources[0])
+      },
+      latency: {
+        caption: 'Injector query latency on the 80-paper index.',
+        rows: [
+          { id: 'visual', name: 'Injector visual', p50: 926, p95: 1157 },
+          { id: 'text', name: 'Injector text', p50: 1107, p95: 1212 },
+          { id: 'dense', name: 'Injector dense', p50: 52, p95: 62 },
+          { id: 'fused', name: 'Injector fused', p50: 2092, p95: 2366 },
+          { id: 'docs2db', name: 'Docs2DB', p50: null, p95: null }
+        ],
+        notes: [
+          'The Docs2DB run that wrote the hit file took 6238 seconds from the resumed conversion through load.',
+          'Embedding the 80 papers on CPU took 4086 seconds. Loading them took 26 seconds.'
+        ]
+      }
+    }
+  ]
 }
 
 export const nextWork = {
@@ -265,7 +310,7 @@ export const speedNote = {
   id: 'speed',
   title: 'Why ingest is slow',
   caption:
-    'Querying is already quick. Ingest is the slow part. On Open RAG papers a finished file lands at about 0.1 to 0.3 embedded pages per second. The free half of the 6 GiB card does not make a single call faster. Overlap, batching, a text-layer Docling path, and safer retries would. Those changes are not in the running ingest.',
+    'Querying is already quick. Ingest is the slow part. The full Open RAG sweep embedded 0.124 pages per second; Stage A landed at 0.1 to 0.3. The free half of the 6 GiB card does not make a single call faster. Overlap, batching, a text-layer Docling path, and safer retries would. Those changes are not in the running ingest.',
   linkLabel: 'SPEED.md'
 }
 
@@ -273,16 +318,16 @@ export const faq = [
   {
     question: 'Does this page say one system retrieves better?',
     answer:
-      'No. The checks stay apart. Wiring shows the pipes connect. Corpus v1 is a synthetic set where a wrong page is possible. Media is injector-only. Open RAG Stage A is one published index size. None of them is a general retrieval ranking.'
+      'No. The checks stay apart. Wiring shows the pipes connect. Corpus v1 is a synthetic set where a wrong page is possible. Media is injector-only. Open RAG Stage A and the full set are two published index sizes. None of them is a general retrieval ranking.'
   },
   {
     question: 'Where do the numbers come from?',
     answer:
-      'They are copied from the public README and docs/RESULTS.md in dasmlab/colpali-go-injector, including the 0.0.3 release. This page does not invent a score.'
+      'They are copied from the public README and docs/RESULTS.md in dasmlab/colpali-go-injector, including the 0.0.3 and 0.0.3-b releases. This page does not invent a score.'
   },
   {
     question: 'What about the full 1,000-paper Open RAG set?',
     answer:
-      'That is 0.0.3-B. It is running and has no published table yet. When the injector README prints the full-set scores, this hub will copy them.'
+      'That is 0.0.3-b, published 2026-12-24: 1,000 papers and 3,045 questions. It is the default view in the Open RAG tab. Stage A stays one toggle away.'
   }
 ]
