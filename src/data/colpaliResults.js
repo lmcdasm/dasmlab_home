@@ -11,6 +11,9 @@ export const COLPALI_README = `${COLPALI_REPO}/blob/main/README.md`
 export const COLPALI_SPEED_MD = `${COLPALI_REPO}/blob/main/docs/SPEED.md`
 export const COLPALI_RELEASE_003 = `${COLPALI_REPO}/releases/tag/0.0.3`
 export const COLPALI_RELEASE_003B = `${COLPALI_REPO}/releases/tag/0.0.3-b`
+export const COLPALI_RELEASE_004 = `${COLPALI_REPO}/releases/tag/0.0.4`
+export const COLPALI_RELEASE_004_MD = `${COLPALI_REPO}/blob/0.0.4/docs/RELEASE-0.0.4.md`
+export const COLPALI_REVIEW_004_MD = `${COLPALI_REPO}/blob/0.0.4/docs/REVIEW-0.0.4.md`
 
 export const METRIC_KEYS = [
   { key: 'recall', label: 'Recall@5' },
@@ -28,11 +31,12 @@ export const RUN_COLORS = {
 
 export const RESULT_TABS = [
   { name: 'overview', label: 'Overview' },
+  { name: 'live', label: 'Live folder (0.0.4)' },
   { name: 'wiring', label: 'Wiring' },
   { name: 'corpus', label: 'Corpus v1' },
   { name: 'media', label: 'Media' },
   { name: 'open-rag', label: 'Open RAG' },
-  { name: 'next', label: 'Next' }
+  { name: 'next', label: 'Later' }
 ]
 
 export const wiring = {
@@ -157,7 +161,7 @@ export const media = {
   title: 'Media',
   chip: 'Injector only',
   caption:
-    'lab-clip.mp4 is three H.264 frames. The injector samples one frame a second, at most eight, and embeds each frame. Docling reads the words on the frame. Whisper base.en on CPU attaches each phrase to the frame it was spoken over. There is no separate audio embedding and no caption model. Docs2DB is not run on the clip.',
+    'lab-clip.mp4 is three H.264 frames. A file of eight seconds or less samples one frame a second, at most eight. A longer file samples one frame every ten seconds, at most 32 — the 0.0.4 budget, shown in the Live folder tab. The injector embeds each frame. Docling reads the words on the frame. Whisper base.en on CPU attaches each phrase to the frame it was spoken over. There is no separate audio embedding and no caption model. Docs2DB is not run on the clip.',
   rows: [
     {
       question: 'On the frame: “Qdrant MaxSim frame”',
@@ -299,18 +303,145 @@ export const openRag = {
   ]
 }
 
+export const live = {
+  id: 'live',
+  title: 'Live folder',
+  chip: '0.0.4',
+  status: 'Released 2026-12-27 · lab record 2026-12-26',
+  caption:
+    '0.0.4 is the live index. Drop a PDF, a still, or a video into a folder, and the injector indexes it without a manual ingest command. A question asked while that ingest is still running can already see a page or a frame that has landed. The model weights do not change. The published Open RAG tables from 0.0.3-B stay the measurement.',
+  features: [
+    {
+      id: 'drop',
+      title: 'Drop a file',
+      body: 'Put a PDF, a still, or a video into $HOME/.local/share/colpali-injector/inbox, or open http://127.0.0.1:8000/ and drop it on the page. The page only writes the inbox and calls gateway search. It does not embed.'
+    },
+    {
+      id: 'watch',
+      title: 'Inbox watcher',
+      body: 'watch.service is a user service. Create and update ingest with no manual command. Delete removes that document from Qdrant and Postgres. A finished file moves to inbox/done.'
+    },
+    {
+      id: 'upsert',
+      title: 'Search while it ingests',
+      body: 'Each page hash is written as soon as the Qdrant upsert succeeds. After each video frame lands, Docling reads it and Granite embeds the words, before Whisper returns. A query during ingest reads whatever is already stored.'
+    },
+    {
+      id: 'stores',
+      title: 'Separate live stores',
+      body: 'The watcher and search use Qdrant collection live and Postgres database colpali_live. The Open RAG collection pages and database colpali stay in place, so the published ranks do not move.'
+    },
+    {
+      id: 'search',
+      title: 'One search, four doors',
+      body: 'search on the command line, POST /search on the gateway, the MCP tool search on colpali-mcp, and the question box on the drop page. Each hit is a document, a page, a timestamp for a video frame, the chunk text, a score, and a mode. The tool does not write a paragraph.'
+    },
+    {
+      id: 'mcp',
+      title: 'Beside the RHEL MCP server',
+      body: 'A client such as Goose can load colpali-mcp next to the unmodified linux-mcp-server. colpali-mcp has one tool, search. linux-mcp-server is not patched.'
+    }
+  ],
+  gooseSnippet: `extensions:
+  linux-mcp-server:
+    cmd: linux-mcp-server
+  colpali-mcp:
+    cmd: /home/dasm/colpali-injector/colpali-mcp`,
+  frameBudget: {
+    title: 'Video frame budget',
+    caption:
+      'Thirty-two frames is the GPU budget for one video on this card. A longer file is a coarser scan. Docs2DB is not run on the video.',
+    rules: [
+      { id: 'short', when: '8 seconds or less', rate: '1 frame a second', cap: 'at most 8 frames' },
+      { id: 'long', when: 'Longer than 8 seconds', rate: '1 frame every 10 seconds', cap: 'at most 32 frames' }
+    ]
+  },
+  gate: {
+    title: 'Before, during, and after',
+    caption:
+      'One two-minute clip, live-clip.mp4, carries the words “amber relay token” drawn and spoken at 50 seconds. That moment is page 6, timestamp 50000 ms. The question was “Where is the amber relay token?”',
+    target: 'live-clip.mp4#6',
+    lists: ['visual', 'text', 'dense', 'fused'],
+    rows: [
+      {
+        id: 'before',
+        when: 'Before the watcher saw the file',
+        visual: 'lab-notes.pdf#3',
+        text: 'none',
+        dense: 'gpu-quota.pdf#2',
+        fused: 'gpu-quota.pdf#2'
+      },
+      {
+        id: 'during',
+        when: 'During, after page 6 landed, ingest still running',
+        visual: 'live-clip.mp4#6',
+        text: 'none',
+        dense: 'gpu-quota.pdf#2',
+        fused: 'gpu-quota.pdf#2'
+      },
+      {
+        id: 'after',
+        when: 'After ingest finished',
+        visual: 'live-clip.mp4#6',
+        text: 'live-clip.mp4#6',
+        dense: 'live-clip.mp4#6',
+        fused: 'live-clip.mp4#6'
+      }
+    ],
+    notes: [
+      'The during gate is rank 1 on dense or on visual. Visual already named the labeled frame while ingest was still running.',
+      'Granite moved from a miss to a hit after the transcript was attached. Fused during still followed the dense miss.',
+      'The watcher stored 12 frames, one every ten seconds. That ingest took 143.4 seconds. The first labeled frame landed 27 seconds after the drop.'
+    ]
+  },
+  parity: {
+    title: 'Same answer from every door',
+    caption:
+      'bench on the live lab-notes questions, then the same three questions through CLI search, gateway POST /search, and MCP tools/call search. Fused top hit for each.',
+    columns: ['bench', 'CLI', 'Gateway', 'MCP'],
+    rows: [
+      { question: 'OpenShift GPU infrastructure', hit: 'lab-notes.pdf#1' },
+      { question: 'Qdrant MaxSim visual retrieval', hit: 'lab-notes.pdf#2' },
+      { question: 'PostgreSQL pgvector text chunks', hit: 'lab-notes.pdf#3' }
+    ],
+    note: 'Lab-notes on the live stores is still Recall@5 1.000, MRR 1.000, and nDCG@5 1.000 on visual, text, dense, and fused.'
+  },
+  latency: {
+    caption:
+      'Search latency on this small live index. The Open RAG fused p50 of about 12 seconds stays the published full-set number.',
+    rows: [
+      { id: 'visual', name: 'Live visual', p50: 58, p95: 89 },
+      { id: 'text', name: 'Live text', p50: 1, p95: 4 },
+      { id: 'dense', name: 'Live dense', p50: 9, p95: 43 },
+      { id: 'fused', name: 'Live fused', p50: 68, p95: 136 }
+    ]
+  },
+  checks: [
+    'Dropping gpu-quota.pdf with no ingest command: 5 pages embedded, 6 chunks, 6.7 seconds. The file moved to inbox/done.',
+    'Removing an ingested badge-slide.pdf from inbox/done took live points from 25 to 20.',
+    'On the drop page, POST /drop with badge-slide.pdf finished in 16 seconds. POST /search for “Which rollout state is marked green?” returned badge-slide.pdf page 3.',
+    'The Open RAG collection stayed at 26,401 points. The 0.0.3 and 0.0.3-b tags stay where they are.'
+  ],
+  learned: [
+    'Search and ingest shared the one ColPali process. The during query waited its turn and still returned.',
+    'Twelve frames at one every ten seconds were enough to find the labeled moment in a two-minute clip.',
+    'A private :Z mount broke the shared inbox. :z lets the gateway and the watcher share it.',
+    'Search latency on the live lab index is tens of milliseconds, not the Open RAG full-set seconds.'
+  ]
+}
+
 export const nextWork = {
   id: 'next',
-  title: '0.0.4',
+  title: 'Later',
   caption:
-    'A folder you drop media into, searchable while ingest is still going, and a search tool a client loads beside the MCP server for RHEL. It is not running. This page can mention it as next work. It cannot show a result for it.'
+    'No release after 0.0.4 is planned yet. The later work named in PLANS.md is batching ColPali and then Granite, skipping OCR when a PDF already has a text layer, and retrying chunks without dropping pages already in Qdrant. A second ColPali process stays off this 6 GiB card. The cluster service and the Kubernetes manifests stay unapplied. This page shows no result for any of it.'
 }
 
 export const speedNote = {
   id: 'speed',
   title: 'Why ingest is slow',
   caption:
-    'Querying is already quick. Ingest is the slow part. The full Open RAG sweep embedded 0.124 pages per second; Stage A landed at 0.1 to 0.3. The free half of the 6 GiB card does not make a single call faster. Overlap, batching, a text-layer Docling path, and safer retries would. Those changes are not in the running ingest.',
+    'Querying is already quick. Ingest is the slow part. Stage A landed at 0.1 to 0.3 embedded pages per second. The 0.0.3-B sweep used ingest-dir, which overlaps Docling on one paper with ColPali on the next, and embedded 11,193 pages at 0.124 pages per second. The free half of the 6 GiB card does not make a single call faster. Batching and the text-layer path are not in the running ingest.',
   linkLabel: 'SPEED.md'
 }
 
@@ -318,16 +449,26 @@ export const faq = [
   {
     question: 'Does this page say one system retrieves better?',
     answer:
-      'No. The checks stay apart. Wiring shows the pipes connect. Corpus v1 is a synthetic set where a wrong page is possible. Media is injector-only. Open RAG Stage A and the full set are two published index sizes. None of them is a general retrieval ranking.'
+      'No. The checks stay apart. Wiring shows the pipes connect. Corpus v1 is a synthetic set where a wrong page is possible. Media and the 0.0.4 live folder are injector-only. Open RAG Stage A and the full set are two published index sizes. None of them is a general retrieval ranking.'
   },
   {
     question: 'Where do the numbers come from?',
     answer:
-      'They are copied from the public README and docs/RESULTS.md in dasmlab/colpali-go-injector, including the 0.0.3 and 0.0.3-b releases. This page does not invent a score.'
+      'They are copied from the public README and docs/RESULTS.md in dasmlab/colpali-go-injector, including the 0.0.3, 0.0.3-b, and 0.0.4 releases. This page does not invent a score.'
   },
   {
     question: 'What about the full 1,000-paper Open RAG set?',
     answer:
       'That is 0.0.3-b, published 2026-12-24: 1,000 papers and 3,045 questions. It is the default view in the Open RAG tab. Stage A stays one toggle away.'
+  },
+  {
+    question: 'Did 0.0.4 change the published scores?',
+    answer:
+      'No. The model weights are unchanged and Open RAG was not rescored. The live folder writes to its own Qdrant collection and Postgres database. The live-clip rows are injector-only and stay out of the Docs2DB table.'
+  },
+  {
+    question: 'Can I try the drop page from this site?',
+    answer:
+      'No. The drop page listens on 127.0.0.1:8000 on the lab VM. Inference stays on that machine, and a query does not call a hosted model. Run the repo to get your own.'
   }
 ]

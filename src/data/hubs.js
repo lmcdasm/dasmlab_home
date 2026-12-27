@@ -151,20 +151,20 @@ export const projectHubs = {
     slug: 'colpali-go-injector',
     title: 'ColPali injector',
     lane: 'AI/ML',
-    summary: 'Go ColPali injector scored beside Docs2DB, with published wiring, corpus-v1, media, and Open RAG Bench (Stage A and the full 1,000-paper set).',
+    summary: 'Go ColPali injector scored beside Docs2DB, with published wiring, corpus-v1, media, Open RAG Bench (Stage A and the full 1,000-paper set), and a 0.0.4 live folder searchable during ingest.',
     answer:
-      'The injector renders a page, stores a ColPali multivector in Qdrant, chunks with Docling, embeds with Granite, and fuses visual, text, and dense lists. Published tables live on this hub and in the public repo, including 0.0.3 Stage A and the 0.0.3-b full set.',
+      'The injector renders a page, stores a ColPali multivector in Qdrant, chunks with Docling, embeds with Granite, and fuses visual, text, and dense lists. Published tables live on this hub and in the public repo, including 0.0.3 Stage A and the 0.0.3-b full set. 0.0.4 adds a watched inbox, live stores, and one search tool on the CLI, the gateway, and an MCP server.',
     stack: ['Go', 'ColPali', 'Docling', 'Granite', 'Qdrant', 'Postgres'],
     topics: ['gin'],
     sourceUrl: 'https://github.com/dasmlab/colpali-go-injector',
     architecture:
-      'One ColPali GPU process. Injector writes Qdrant MaxSim pages and Postgres chunks. Query path returns visual, text, dense, and RRF-fused lists.',
+      'One ColPali GPU process. Injector writes Qdrant MaxSim pages and Postgres chunks. Query path returns visual, text, dense, and RRF-fused lists. 0.0.4 adds a watched inbox, live Qdrant and Postgres stores, gateway /search and /drop, and colpali-mcp.',
     howWeBuilt:
-      '0.0.2 shipped Docling, GPU Granite, H.264 sampling, Quadlet on the lab VM, and a 30-page corpus beside Docs2DB. 0.0.3 published Open RAG Bench Stage A (80 papers). 0.0.3-b published the full 1,000-paper set (3,045 questions). 0.0.4 is a drop folder and a local search tool.',
+      '0.0.2 shipped Docling, GPU Granite, H.264 sampling, Quadlet on the lab VM, and a 30-page corpus beside Docs2DB. 0.0.3 published Open RAG Bench Stage A (80 papers). 0.0.3-b published the full 1,000-paper set (3,045 questions). 0.0.4 shipped the live folder: a watched inbox, search while ingest runs, colpali-mcp beside the RHEL MCP server, and a loopback drop page.',
     faq: [
       {
         question: 'Does the hub invent benchmark scores?',
-        answer: 'No. It copies the README and docs/RESULTS.md, including the 0.0.3 Stage A and 0.0.3-b full-set tables.'
+        answer: 'No. It copies the README and docs/RESULTS.md, including the 0.0.3 Stage A and 0.0.3-b full-set tables and the 0.0.4 lab record.'
       }
     ]
   },
