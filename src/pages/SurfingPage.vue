@@ -859,7 +859,7 @@
 </template>
 
 <script setup>
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useQuasar } from 'quasar'
 import ShareSheet from 'src/components/ShareSheet.vue'
 import PhotoAlbumMap from 'src/components/PhotoAlbumMap.vue'
@@ -911,6 +911,7 @@ const newSpace = reactive({
 
 const days = ref([])
 const activeDayId = ref('')
+const albumHashReady = ref(false)
 const loadError = ref('')
 const createDayOpen = ref(false)
 const creatingDay = ref(false)
@@ -1210,6 +1211,40 @@ async function runGenerateTheme() {
   }
 }
 
+function hashParam(name) {
+  const raw = (window.location.hash.match(new RegExp(`${name}=([^&]+)`)) || [])[1]
+  if (!raw) return ''
+  try {
+    return decodeURIComponent(raw)
+  } catch {
+    return raw
+  }
+}
+
+function albumPageUrl(day) {
+  const url = new URL(window.location.href)
+  url.search = ''
+  const spaceId = day?.space_id || activeSpaceId.value
+  const dayId = day?.id || activeDayId.value
+  const parts = []
+  if (spaceId) parts.push(`space=${encodeURIComponent(spaceId)}`)
+  if (dayId) parts.push(`day=${encodeURIComponent(dayId)}`)
+  url.hash = parts.join('&')
+  return url.toString()
+}
+
+function syncAlbumHash() {
+  if (!albumHashReady.value) return
+  const url = new URL(window.location.href)
+  const parts = []
+  if (activeSpaceId.value) parts.push(`space=${encodeURIComponent(activeSpaceId.value)}`)
+  if (activeDayId.value) parts.push(`day=${encodeURIComponent(activeDayId.value)}`)
+  url.hash = parts.join('&')
+  const next = `${url.pathname}${url.search}${url.hash}`
+  const current = `${window.location.pathname}${window.location.search}${window.location.hash}`
+  if (next !== current) history.replaceState(null, '', next)
+}
+
 function openShareSheet(day, item) {
   const target = day || activeDay.value
   if (!target?.id) {
@@ -1218,20 +1253,18 @@ function openShareSheet(day, item) {
   }
   shareDayId.value = target.id
   shareMediaId.value = item?.id || ''
-  const url = new URL(window.location.href)
-  url.hash = `day=${target.id}`
-  shareAlbumPage.value = url.toString()
+  shareAlbumPage.value = albumPageUrl(target)
   shareOpen.value = true
 }
 
 async function copyShareLink(day) {
-  const targetId = day?.id || activeDayId.value
-  const url = new URL(window.location.href)
-  if (targetId) {
-    url.hash = `day=${targetId}`
+  const target = day || activeDay.value
+  if (!target?.id) {
+    $q.notify({ type: 'warning', message: 'Select a session day first' })
+    return
   }
   try {
-    await navigator.clipboard.writeText(url.toString())
+    await navigator.clipboard.writeText(albumPageUrl(target))
     $q.notify({ type: 'positive', message: 'Share link copied — your box, their invite' })
   } catch {
     $q.notify({ type: 'negative', message: 'Could not copy link' })
@@ -1339,7 +1372,7 @@ async function loadDays(selectId) {
       activeDayId.value = ''
       return
     }
-    const hashDay = (window.location.hash.match(/day=([^&]+)/) || [])[1]
+    const hashDay = hashParam('day')
     const preferred = selectId || hashDay
     if (preferred && data.some((day) => day.id === preferred)) {
       activeDayId.value = preferred
@@ -1362,6 +1395,21 @@ function leaveSpace() {
   days.value = []
   activeDayId.value = ''
   loadSpaces()
+}
+
+async function openHashAlbum() {
+  let spaceId = hashParam('space')
+  const dayId = hashParam('day')
+  if (!spaceId && dayId) {
+    try {
+      const allDays = await fetchDays()
+      spaceId = allDays.find((day) => day.id === dayId)?.space_id || ''
+    } catch {
+      spaceId = ''
+    }
+  }
+  const space = spaces.value.find((s) => s.id === spaceId)
+  if (space) await openSpace(space)
 }
 
 function openCreateSpace() {
@@ -1911,12 +1959,13 @@ async function removeMediaMany(day, items) {
   })
 }
 
+watch([activeSpaceId, activeDayId], syncAlbumHash)
+
 onMounted(async () => {
   await loadSpaces()
-  const hashSpace = (window.location.hash.match(/space=([^&]+)/) || [])[1]
-  if (hashSpace && spaces.value.some((s) => s.id === hashSpace)) {
-    await openSpace(spaces.value.find((s) => s.id === hashSpace))
-  }
+  await openHashAlbum()
+  albumHashReady.value = true
+  syncAlbumHash()
 })
 </script>
 
